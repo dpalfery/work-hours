@@ -64,7 +64,8 @@ final class RunningServer {
 
     func waitUntilReady() async throws {
         let request = URLRequest(url: url.appendingPathComponent("v1/health"), timeoutInterval: 1)
-        for _ in 0..<250 {
+        // 15 seconds: the first `uv run` on a cold checkout may build the venv.
+        for _ in 0..<750 {
             if !process.isRunning, process.terminationStatus != 0 {
                 throw NSError(domain: "test", code: Int(process.terminationStatus),
                               userInfo: [NSLocalizedDescriptionKey: "server exited early"])
