@@ -15,3 +15,9 @@ demotes it accordingly. While open it is linked from this index; once closed it 
 archived.
 
 Add one document per plan and list it here.
+
+## Active Plans
+
+| Plan | Status | Owner |
+|---|---|---|
+| [Release Work Hours to the EPAM Mac](2026-12-31-epam-release-pipeline.md) | Draft | dave |
