@@ -9,6 +9,11 @@ import MacUsageReader
 import NotesReaders
 import SessionReaders
 
+let launchArguments = Array(CommandLine.arguments.dropFirst())
+if launchArguments.first == "--packaging-exclusive-rename" {
+    exit(ExclusiveInstallRename.run(Array(launchArguments.dropFirst())))
+}
+
 // Developer tool: runs readers on this Mac and prints summaries. Prints no titles, prompts or note text.
 // Usage: hoursctl [--home <folder>] --config <setup file> read <from yyyy-mm-dd> <to yyyy-mm-dd> [reader]
 //        hoursctl [--home <folder>] --config <setup file> day <yyyy-mm-dd>
@@ -289,7 +294,7 @@ func runSetup(_ arguments: [String], home: URL, explicitHome: Bool) async -> Nev
 }
 
 LaunchPolicy.disableDatalessReads()
-var arguments = Array(CommandLine.arguments.dropFirst())
+var arguments = launchArguments
 var explicitHome: URL?
 if let index = arguments.firstIndex(of: "--home") {
     guard index + 1 < arguments.count else {
