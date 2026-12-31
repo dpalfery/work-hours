@@ -1,6 +1,12 @@
 ---
 name: work-hours-setup
 description: Help a person write a Work Hours setup file by looking only at folder names, asking short questions, checking it with hoursctl, and telling them how to import it. Use when someone asks for help setting up Work Hours or describing their projects, codes, rules and sources.
+id: skills/work-hours-setup
+title: Write a Work Hours setup file
+doc-type: reference
+status: draft
+owner: 'dave'
+last-reviewed: 2026-12-31
 ---
 
 # Write a Work Hours setup file

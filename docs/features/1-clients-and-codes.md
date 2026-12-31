@@ -1,3 +1,13 @@
+---
+id: features/1-clients-and-codes
+title: 1. Clients and codes as configuration
+doc-type: requirements
+status: draft
+component: HoursApp
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # 1. Clients and codes as configuration
 
 **Status:** Done, not installed yet. **Brief:** [task 13](../tasks/13-configuration.md)

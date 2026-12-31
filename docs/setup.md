@@ -1,3 +1,14 @@
+---
+id: setup
+title: Setting up Work Hours by hand
+doc-type: onboarding
+status: draft
+component: HoursCore
+source-root: Sources/HoursCore
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # Setting up Work Hours by hand
 
 Work Hours keeps its setup in one JSON file. You can write it in a text editor, import it in

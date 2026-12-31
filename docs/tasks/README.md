@@ -1,3 +1,13 @@
+---
+id: tasks/readme
+title: Rules for every task
+doc-type: index
+status: superseded
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** The task briefs were consolidated into the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). The common rules below await a decision on their final home; do not use this file as current guidance.
 # Rules for every task
 
 1. Work only in the worktree and the folders your task names. Do not edit `Package.swift`, `Sources/HoursCore`, `Vendor` or another module. If the shared formats block you, stop and say why.

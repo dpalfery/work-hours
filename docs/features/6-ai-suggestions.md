@@ -1,3 +1,13 @@
+---
+id: features/6-ai-suggestions
+title: 6. AI suggestions for unclear time
+doc-type: requirements
+status: draft
+component: HoursEngine
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # 6. AI suggestions for unclear time
 
 **Status:** Planned, decisions made. Needs 5.

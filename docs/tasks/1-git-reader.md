@@ -1,3 +1,15 @@
+---
+id: tasks/1-git-reader
+title: "Task 1: git reader"
+doc-type: plan
+status: superseded
+component: GitReader
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 1: git reader
 
 Folder: `Sources/GitReader`, `Tests/GitReaderTests`.

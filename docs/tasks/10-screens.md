@@ -1,3 +1,15 @@
+---
+id: tasks/10-screens
+title: "Task 10: review, codes, rules, projects, settings, export"
+doc-type: plan
+status: superseded
+component: WorkHoursApp
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 10: review, codes, rules, projects, settings, export
 
 Folders: `Sources/WorkHoursApp/Screens`, plus logic and tests in `Sources/HoursApp/Screens` and `Tests/HoursAppTests`. Build on `AppModel` from task 9.

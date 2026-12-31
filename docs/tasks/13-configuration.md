@@ -1,3 +1,15 @@
+---
+id: tasks/13-configuration
+title: "Task 13: everything personal becomes configuration"
+doc-type: plan
+status: superseded
+component: HoursCore
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 13: everything personal becomes configuration
 
 Adding a client must never need a new build. The app ships with no projects, codes, rules, names or company

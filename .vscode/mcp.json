@@ -1,0 +1,20 @@
+{
+  "servers": {
+    "codegraph": {
+      "type": "stdio",
+      "command": "codegraph",
+      "args": ["serve", "--mcp"],
+      "env": {
+        "KYBER_WEAVE_REPO_ROOT": "${workspaceFolder}"
+      }
+    },
+    "kw-docs": {
+      "type": "stdio",
+      "command": "kyber-weave-mcp",
+      "args": ["--repo-root", "${workspaceFolder}"],
+      "env": {
+        "KYBER_WEAVE_REPO_ROOT": "${workspaceFolder}"
+      }
+    }
+  }
+}

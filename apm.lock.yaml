@@ -1,0 +1,292 @@
+lockfile_version: '1'
+generated_at: '2026-12-31T16:19:03.966402+00:00'
+apm_version: 0.28.0
+dependencies:
+- repo_url: dpalfery/kyber-weave
+  name: kyber-weave
+  host: github.com
+  resolved_commit: 2152b830f91c3e43191f9f5f37e37fc5b3e68f6e
+  version: 0.1.1
+  package_type: apm_package
+  deployed_files:
+  - .agents/skills/kw-cli
+  - .agents/skills/kw-cli/SKILL.md
+  - .agents/skills/kw-codegraph
+  - .agents/skills/kw-codegraph/SKILL.md
+  - .agents/skills/kw-docs-authoring
+  - .agents/skills/kw-docs-authoring/SKILL.md
+  - .agents/skills/kw-docs-authoring/references/retrofit.md
+  - .agents/skills/kw-docs-authoring/references/rules.md
+  - .agents/skills/kw-docs-integrity-review
+  - .agents/skills/kw-docs-integrity-review/SKILL.md
+  - .agents/skills/kw-docs-onboarding
+  - .agents/skills/kw-docs-onboarding/SKILL.md
+  - .agents/skills/kw-docs-onboarding/references/templates.md
+  - .agents/skills/kw-model-profile
+  - .agents/skills/kw-model-profile/SKILL.md
+  - .agents/skills/kw-onboarding
+  - .agents/skills/kw-onboarding/SKILL.md
+  - .agents/skills/kw-onboarding/references/doctor-checks.md
+  - .agents/skills/kw-onboarding/references/first-look.md
+  - .agents/skills/kw-onboarding/references/harnesses.md
+  - .agents/skills/kw-onboarding/references/mcp-and-index.md
+  - .agents/skills/kw-onboarding/references/models.md
+  - .agents/skills/kw-onboarding/references/rules-and-structure-conflicts.md
+  - .agents/skills/kw-onboarding/references/settings.md
+  - .agents/skills/kw-spec-conductor
+  - .agents/skills/kw-spec-conductor/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/kw-cli/SKILL.md: sha256:769828d4c0484e6c63587f2ee990c5e68a7b626804d93abf8d6712ffe05a5975
+    .agents/skills/kw-codegraph/SKILL.md: sha256:4530661ac976223eec2dbdc2a3de4c7cabaf9003587f1c8ee11899c29f53c61f
+    .agents/skills/kw-docs-authoring/SKILL.md: sha256:af80ba8fa82dd08106c6798435dcbd6624a70202efef8268a5138a40c69a7451
+    .agents/skills/kw-docs-authoring/references/retrofit.md: sha256:568b54e2f56930788950f04f9427b60a4ecdf847261e546750d5dec52164e711
+    .agents/skills/kw-docs-authoring/references/rules.md: sha256:0360449af6b756667b2463043a5fcf086be5d5dad37d9a9b58880651263c13cf
+    .agents/skills/kw-docs-integrity-review/SKILL.md: sha256:0fc660406e4b5bf7ca9213fe830956061476aa4b91235ff28afd4eedf6fd6c59
+    .agents/skills/kw-docs-onboarding/SKILL.md: sha256:1a992e67cf24ec7fa61514d9e6fa859bb152639d04d25a30b95839ca568f3b06
+    .agents/skills/kw-docs-onboarding/references/templates.md: sha256:c4e78067a332dee354f0e0c4d522017ae59b95ae9c9f0c45235d747aaa99a008
+    .agents/skills/kw-model-profile/SKILL.md: sha256:394c4bb308408224dd1b10a900512eda35bddcbc920555ae8ff56384ebbd3e7b
+    .agents/skills/kw-onboarding/SKILL.md: sha256:c834ff76d010a6da323bcd93df8fbde24df37e96542ca9e74dc10496b6c047fe
+    .agents/skills/kw-onboarding/references/doctor-checks.md: sha256:e12397875bc1844e70df44b3a60bc42c00d001daf13674b39e74f3a30fe4e1a2
+    .agents/skills/kw-onboarding/references/first-look.md: sha256:0fcb223d5062894bdab7881b1587b44f2dfd08a6e9b4ce86fee0841a61e004eb
+    .agents/skills/kw-onboarding/references/harnesses.md: sha256:ea1a3ed4740c8847dc9cfac72f1e3ca51345317cd410c50f92d2ed8d0c523885
+    .agents/skills/kw-onboarding/references/mcp-and-index.md: sha256:57c79a2f9c2d6269117c06cce405d6b02fb82ed5c6c6e1bbc2439f20a495f4c8
+    .agents/skills/kw-onboarding/references/models.md: sha256:e34b739419976fd8ba5acb0d35c2e4d9b45cc21cc80b6880ed6bf23898bc5ae0
+    .agents/skills/kw-onboarding/references/rules-and-structure-conflicts.md: sha256:7227b5020566cb86b2d814a152b28bbfa254e6cc2a0a10d5156bf09c53b7b9b6
+    .agents/skills/kw-onboarding/references/settings.md: sha256:6af9acd55820a39c9507a3eb2364e9b19cbe548a579889869a688474ae381c6f
+    .agents/skills/kw-spec-conductor/SKILL.md: sha256:c7a14ced11e5b244002652af8da940ffd0027dbcb5f5369c3fe5d41920ceee4b
+  content_hash: sha256:bdc6619f3f2e648bbace38f9daeeb2ffb7c03dfa6d564b17f1d4e87d2c632139
+deployments:
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-cli
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-cli/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:769828d4c0484e6c63587f2ee990c5e68a7b626804d93abf8d6712ffe05a5975
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-codegraph
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-codegraph/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:4530661ac976223eec2dbdc2a3de4c7cabaf9003587f1c8ee11899c29f53c61f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-authoring
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-authoring/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:af80ba8fa82dd08106c6798435dcbd6624a70202efef8268a5138a40c69a7451
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-authoring/references/retrofit.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:568b54e2f56930788950f04f9427b60a4ecdf847261e546750d5dec52164e711
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-authoring/references/rules.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:0360449af6b756667b2463043a5fcf086be5d5dad37d9a9b58880651263c13cf
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-integrity-review
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-integrity-review/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:0fc660406e4b5bf7ca9213fe830956061476aa4b91235ff28afd4eedf6fd6c59
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-onboarding
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-onboarding/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:1a992e67cf24ec7fa61514d9e6fa859bb152639d04d25a30b95839ca568f3b06
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-docs-onboarding/references/templates.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:c4e78067a332dee354f0e0c4d522017ae59b95ae9c9f0c45235d747aaa99a008
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-model-profile
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-model-profile/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:394c4bb308408224dd1b10a900512eda35bddcbc920555ae8ff56384ebbd3e7b
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:c834ff76d010a6da323bcd93df8fbde24df37e96542ca9e74dc10496b6c047fe
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/doctor-checks.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:e12397875bc1844e70df44b3a60bc42c00d001daf13674b39e74f3a30fe4e1a2
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/first-look.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:0fcb223d5062894bdab7881b1587b44f2dfd08a6e9b4ce86fee0841a61e004eb
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/harnesses.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:ea1a3ed4740c8847dc9cfac72f1e3ca51345317cd410c50f92d2ed8d0c523885
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/mcp-and-index.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:57c79a2f9c2d6269117c06cce405d6b02fb82ed5c6c6e1bbc2439f20a495f4c8
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/models.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:e34b739419976fd8ba5acb0d35c2e4d9b45cc21cc80b6880ed6bf23898bc5ae0
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/rules-and-structure-conflicts.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:7227b5020566cb86b2d814a152b28bbfa254e6cc2a0a10d5156bf09c53b7b9b6
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-onboarding/references/settings.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:6af9acd55820a39c9507a3eb2364e9b19cbe548a579889869a688474ae381c6f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-spec-conductor
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/kw-spec-conductor/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - dpalfery/kyber-weave
+  active_owner: dpalfery/kyber-weave
+  content_hash: sha256:c7a14ced11e5b244002652af8da940ffd0027dbcb5f5369c3fe5d41920ceee4b

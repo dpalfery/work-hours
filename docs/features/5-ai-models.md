@@ -1,3 +1,13 @@
+---
+id: features/5-ai-models
+title: 5. Choice of AI model
+doc-type: requirements
+status: draft
+component: RuleDrafting
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # 5. Choice of AI model
 
 **Status:** Planned, decisions made. Follows 2.

@@ -1,3 +1,15 @@
+---
+id: tasks/8-store-sync
+title: "Task 8: local storage and sync client"
+doc-type: plan
+status: superseded
+component: HoursStore
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 8: local storage and sync client
 
 Folders: `Sources/HoursStore`, `Sources/SyncClient` and their tests. Contract for the service: `docs/sync-api.md`.

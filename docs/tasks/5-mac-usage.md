@@ -1,3 +1,15 @@
+---
+id: tasks/5-mac-usage
+title: "Task 5: Mac usage and browser history"
+doc-type: plan
+status: superseded
+component: MacUsageReader
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 5: Mac usage and browser history
 
 Folder: `Sources/MacUsageReader`, `Tests/MacUsageReaderTests`.

@@ -7,3 +7,10 @@ __pycache__/
 .DS_Store
 dist/
 .agent_scratchpad/
+
+
+# APM dependencies
+apm_modules/
+.agent_worktrees/
+.venv/
+__pycache__/

@@ -1,3 +1,15 @@
+---
+id: tasks/3-notes-readers
+title: "Task 3: calls, journals and briefs"
+doc-type: plan
+status: superseded
+component: NotesReaders
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 3: calls, journals and briefs
 
 Folder: `Sources/NotesReaders`, `Tests/NotesReadersTests`. All paths are under `context.vault`; throw `.notInstalled` if it is nil.
