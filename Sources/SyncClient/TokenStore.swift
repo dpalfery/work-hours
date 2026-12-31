@@ -41,7 +41,9 @@ public struct KeychainTokenStore: TokenStore {
         var attributes = baseQuery
         attributes[kSecValueData as String] = Data(token.utf8)
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        let status = SecItemAdd(attributes as CFDictionary, nil)
+        // Unlocked-only, this-device-only: background sync must work without a
+        // biometric prompt. A user-authentication access control would break it.
+        let status = SecItemAdd(attributes as CFDictionary, nil) // nosemgrep: swift.biometrics-and-auth.missing-user-auth.keychain-without-user-auth
         guard status == errSecSuccess else { throw TokenStoreError(status: status) }
     }
 
