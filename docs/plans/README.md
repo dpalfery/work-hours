@@ -18,6 +18,4 @@ Add one document per plan and list it here.
 
 ## Active Plans
 
-| Plan | Status | Owner |
-|---|---|---|
-| [Release Work Hours to the EPAM Mac](2026-12-31-epam-release-pipeline.md) | Review required | dave |
+No plans are open.

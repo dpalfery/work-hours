@@ -6,6 +6,7 @@ status: superseded
 component: WorkHoursApp
 owner: 'dave'
 last-reviewed: 2026-12-31
+documentation-impact: no-design-change
 supersedes:
   - tasks/1-git-reader
   - tasks/2-session-readers
@@ -690,3 +691,28 @@ with the same IDs, as the old readers did on the same fixture. No sources
 at all. Two transcript folders. A reader turned off. Workday synced.
 Validation messages. `setup` commands against a fixture home, including
 that no note text is printed.
+
+## Decisions
+
+This closeout records only archival facts evidenced by this file and its
+history. It does not claim that every brief section above has been harvested
+into canonical documentation; sections 1–14 remain the archived brief
+record, as written.
+
+| ID | Question | Answer / decision | Mitigating and supporting information | Status / approval provenance |
+|---|---|---|---|---|
+| D1 | How should the deprecated `docs/tasks/` briefs be preserved? | Consolidate tasks 1, 2, 3, 4, 5, 6, 6b, 7, 8, 9, 10, 11, 13 and 14 into this single archived plan, preserving each brief's decisions, API shapes and test requirements, with the `supersedes` frontmatter listing those task ids. | Introduction above: "consolidated into one plan when the `docs/tasks/` scaffolding folder was deprecated"; the `supersedes` list names the same fourteen task ids; onboarding commit `72db99c` (2026-12-31) message: "Retire the `docs/tasks` scaffolding briefs into an archived plan". | Recorded 2026-12-31 from this file and commit `72db99c`; owner `dave` in frontmatter; no separate approval is recorded in this file. |
+| D2 | What is the status of this plan and the original briefs? | Superseded record only, not current guidance: the code now lives in the modules named in each section, and the original briefs are deprecated in favour of this plan. | Frontmatter `status: superseded`; introduction: "the code now lives in the modules named"; each file in `docs/tasks/` is marked "Deprecated. Superseded by the archived plan `1-initial-scaffold`". | Recorded 2026-12-31 from this file and `docs/tasks/`; owner `dave` in frontmatter; no separate approval is recorded in this file. |
+| D3 | Where do the Common rules (from `docs/tasks/README.md`) live now? | Still an open decision, recorded as a deferral rather than resolved here. | Introduction above: "their final home (rules folder or elsewhere) is a separate, still-open decision"; `docs/tasks/README.md` likewise says the common rules "await a decision on their final home". Individual rules that now exist in `docs/rules/` (never touch real user data, read-only readers, one bad record, no new dependencies) are pre-existing records from onboarding, not a complete harvest of the Common rules section. | Still open — no decision recorded in this file or its history as of 2026-12-31. |
+
+## Design harvest
+
+Documentation waiver: this closeout edit only — it records archival consolidation and superseded status and introduces no design, behaviour, interface, or component change. Sections 1–14 above remain the archived brief record; pre-existing live documents named in the Closeout mapping are cited as existing context, not as proof that every brief detail has been harvested.
+
+## Closeout mapping
+
+| ID | Destination |
+|---|---|
+| D1 | [Documentation index](../../README.md) — lists `tasks/` as "Deprecated scaffolding briefs — archived in archive/plans/" and `archive/` as "Closed plans and superseded material". documentation-impact: no-design-change; last-reviewed: 2026-12-31; status: superseded |
+| D2 | [Component and owner catalog](../../catalog.md) — lists each module named in sections 1–14 as a current component with its source root. documentation-impact: no-design-change; last-reviewed: 2026-12-31; status: superseded |
+| D3 | Documentation waiver — final home of the Common rules is still open, as stated in this plan's introduction and in `docs/tasks/README.md`; this closeout creates no new lasting record for them and makes no harvest claim for the Common rules section. documentation-impact: no-design-change; last-reviewed: 2026-12-31; status: superseded |
