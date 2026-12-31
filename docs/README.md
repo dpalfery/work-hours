@@ -29,7 +29,9 @@ checked by `kyber-weave docs validate` and `kyber-weave docs drift`.
 
 Top-level pages: [setup.md](setup.md) (setting up by hand),
 [setup-with-ai.md](setup-with-ai.md) (having an assistant write the setup
-file), [sync-api.md](sync-api.md) (the sync service contract), and
+file), [sync-api.md](sync-api.md) (the sync service contract),
+[packaging-runbook.md](packaging-runbook.md) (building, signing,
+notarizing, releasing and first-installing), and
 [setup-file.schema.json](setup-file.schema.json) (the setup file schema).
 
 [`catalog.md`](catalog.md) is the authoritative vocabulary for the `component` and

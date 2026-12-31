@@ -43,7 +43,7 @@ new one verifies), removes the old copy and starts the app. It never touches
 
 ### Notarize
 
-On a Mac with notary credentials (for example the Contoso Mac):
+On the release operator's Mac:
 
 ```sh
 ./packaging/notarize.sh --profile workhours-notary
@@ -51,8 +51,18 @@ On a Mac with notary credentials (for example the Contoso Mac):
 
 The script submits `dist/Work Hours.app` with the named `notarytool` keychain profile, staples the
 ticket and writes `dist/WorkHours.zip`. If the profile does not exist it stops and prints the
-`xcrun notarytool store-credentials` command to create it. Credentials stay in the keychain and are
+interactive `xcrun notarytool store-credentials` command to create it. Credentials stay in the keychain and are
 never stored in this repository.
+
+### Release
+
+Signed, notarized releases are distributed from GitHub Releases: a Homebrew Cask
+(`dpalfery/homebrew-work-hours`) preferred, or a verified curl install. First
+installs go to `/Applications/Work Hours.app` and grant Full Disk Access fresh;
+the local `install.sh` default above (`~/Applications`) is unchanged. The full
+release, cask, curl, first-launch and removal procedure — including the
+per-file zsh verification gate — is in the
+[packaging and release runbook](docs/packaging-runbook.md).
 
 ## Setup
 

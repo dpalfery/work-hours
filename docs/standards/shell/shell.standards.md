@@ -11,18 +11,30 @@ last-reviewed: 2026-12-31
 # shell coding standard
 
 How shell scripts are written in this repository. The only shell code is
-the macOS packaging scripts in `packaging/` (`build.sh`, `install.sh`,
-`notarize.sh`), which build, sign, install and notarize "Work Hours.app".
-Agents and skills resolve this document as `<shell-coding-standard>` in
-the repository root `AGENTS.md`. This is a first draft, written from the
-three existing scripts; validate it against the scripts before promoting
-it to `current`.
+the macOS packaging scripts in `packaging/` — `build.sh`, `install.sh`
+and `notarize.sh` for local build, install and notarization, plus
+`release.sh`, `install-release.sh` and `curl-install-recipe.sh` for
+qualified GitHub Releases and first installs, and the focused
+`test-release.sh` / `test-install-release.sh` checks. They build, sign,
+install, notarize and publish "Work Hours.app". Agents and skills
+resolve this document as `<shell-coding-standard>` in the repository
+root `AGENTS.md`. This is a first draft, written from the existing
+scripts; validate it against the scripts before promoting it to
+`current`.
 
 ## Naming and layout
 
 **Shell:** zsh (`#!/bin/zsh`). Every script starts with `set -euo
 pipefail`. Scripts live in `packaging/` and are named for the job they
-do: `build.sh`, `install.sh`, `notarize.sh`.
+do: `build.sh` (local build and sign), `install.sh` (local install,
+with `--first-release` for a no-clobber first install),
+`notarize.sh` (submit, staple, zip), `release.sh` (qualified release
+payload only), `install-release.sh` (verified GitHub Release
+downloader), `curl-install-recipe.sh` (the reviewed copyable curl
+recipe — instructions, not a Release asset), and `test-release.sh` /
+`test-install-release.sh` (focused checks for the release and
+install-release entry points). `release.sh` never creates tags or
+calls GitHub; publishing is an owner operation.
 
 **Layout:** Resolve the repository root from the script's own location
 (`ROOT="${0:A:h:h}"`) and `cd` there where paths depend on it. Each
@@ -57,6 +69,22 @@ until the new one verifies, and restore the old copy on failure. Guard
 the swap with an `EXIT` trap and `trap 'exit 130' INT TERM HUP` so an
 interrupt rolls back instead of leaving a half-installed app.
 
+**Release and first-install publication:** A qualified release is
+published only after success — `notarize.sh` removes a stale
+`dist/WorkHours.zip` before preflight (refusing a symlink or directory
+there), submits from private scratch, requires an explicit Apple
+`Accepted`, staples and validates, and only then forms the
+distributable ZIP; `release.sh` assembles the D7 payload in a private
+stage and publishes the new output directory last. A failure leaves no
+final ZIP, no submission ZIP and no publishable new output.
+`install.sh --first-release` never uses `mv -n` (check-then-rename):
+it stages in a private mode-0700 directory beside the destination,
+re-verifies strictly, and publishes through the staged helper's
+`--packaging-exclusive-rename` mode (`renamex_np` with `RENAME_EXCL`;
+helper exit `0` rename, `3` conflict, `2` invalid invocation, `1`
+other failure, no fallback). A destination that appears during
+publication is a conflict that leaves the existing path untouched.
+
 **Idempotence:** Scripts are safe to run twice: remove the stage/backup
 first, `rm -f` outputs before recreating them, and never append to
 state that a second run would duplicate.
@@ -70,10 +98,27 @@ forever.
 ## Testing
 
 There is no shell test framework in this repository. Scripts are
-verified by execution:
+verified by execution, with focused zsh checks for the release
+paths:
 
-- `zsh -n` parses every script (the gate; see Commands). Note that
-  `zsh -n` only parses — it does not catch runtime errors.
+- `zsh -n` parses every script, **one file per invocation** (see
+  Commands). Note that `zsh -n` only parses — it does not catch
+  runtime errors. Existing CI does not run the release checks, so
+  this per-file syntax loop plus the focused tests below are the
+  required local evidence, re-run on the qualified release SHA.
+- `packaging/test-release.sh` covers `release.sh` and
+  `notarize.sh`: stapled-only publication, refused unqualified
+  inputs, release-identity mismatch, and no artifact left on
+  failure — with boundary doubles, no real signing or Apple
+  services.
+- `packaging/test-install-release.sh` covers
+  `curl-install-recipe.sh`, `install-release.sh` and
+  `install.sh --first-release`: verified assets only, untrusted
+  bootstrap/downloads and invalid bundles rejected, existing or
+  concurrently created destinations refused, failed first installs
+  cleaned, and legacy install behaviour preserved.
+- The first-install helper contract is pinned by
+  `swift test --filter HoursAppTests.ExclusiveInstallRenameTests`.
 - `packaging/build.sh` run twice must print the same designated
   requirement from `codesign -d -r-` both times.
 - `packaging/install.sh --target <throwaway-dir> --no-start` installs
@@ -90,8 +135,19 @@ and execute it.
 
 ## Commands
 
-```bash
-zsh -n packaging/build.sh packaging/install.sh packaging/notarize.sh
+```zsh
+set -euo pipefail
+for script in packaging/{build,notarize,release,test-release,curl-install-recipe,install-release,install,test-install-release}.sh; do
+  /bin/zsh -n "$script"
+done
+/bin/zsh packaging/test-release.sh
+/bin/zsh packaging/test-install-release.sh
+```
+
+The Swift helper contract:
+
+```sh
+swift test --filter HoursAppTests.ExclusiveInstallRenameTests
 ```
 
 ## Security and data handling
@@ -106,6 +162,20 @@ hardened runtime and timestamp, with a stable identity and bundle ID
 updates, and verify with `codesign --verify --strict` before and after
 every install or notarization step. Require a Developer ID signature
 before submitting to notarization; refuse Apple Development builds.
+A missing `notarytool` profile is provisioned out of band with an
+interactive `xcrun notarytool store-credentials` prompt — never with a
+password on the command line, in a file, or in this repository.
+
+**Release trust:** Curl installs are authenticated out of band before
+any downloaded code runs: the tag and the SHA-256 pins for
+`install-release.sh`, `WorkHours.zip`, and `install.sh` come from a
+separately authenticated message from the known owner, never from the
+download, a release page, or mutable tap HEAD. Pins are lowercase
+64-hex and validated before any network access; downloads accept
+HTTPS only, with at most one manual redirect to
+`release-assets.githubusercontent.com`. Never pipe `curl` output into
+a shell, never source or execute `release.txt` (it is metadata, not a
+trust root), and never disable Gatekeeper or alter TCC state.
 
 **Destructive operations:** `rm -rf` only ever targets paths the script
 itself staged (`$STAGE`, `$BACKUP`, `dist/` outputs), never user data,

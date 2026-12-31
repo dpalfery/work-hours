@@ -14,7 +14,7 @@ impact-components:
 
 # Release Work Hours to the EPAM Mac
 
-**Status: Ready, 2026-12-31.**
+**Status: Review required, 2026-12-31.**
 
 ## Request
 
@@ -282,6 +282,78 @@ Plan approval → T1 and T3 in parallel → T2 (including automated D7 packaged-
 
 Review this Draft before approving implementation. For implementation review, follow root `AGENTS.md`: `kw-reviewer` under `kw-code-skeptic` guidance before a pull request; the automatic council is off. Ask review to challenge notarization success, trust of remote scripts and ZIP provenance, interrupted first install, and the limits of Full Disk Access evidence.
 
-## docs-dev closeout
+## Completion summary
 
-Harvest the approved workflow into the governed Packaging runbook and update the existing shell standard in place (layout, new scripts, per-file zsh and focused test commands), without a standards migration or promotion. Link the runbook from the canonical docs/catalog and refresh stale distribution guidance in the root README. Preserve the trust contract and rollback instructions, but leave private endpoints, accounts, credentials and user data out of documentation. Record unresolved PR notes in closeout and archive only after verified delivery work is closed.
+All three implementation tasks completed and integrated on
+`kyber-weave-onboarding` (HEAD `97f1df5`):
+
+- [x] T1: Produce a release from a qualified checkout — `e9d01e6`, hardened in `69b65ce`
+- [x] T2: Verify GitHub Release assets and install a fresh copy — `97f1df5`
+- [x] T3: Add atomic no-clobber publication to the bundled helper — `c38aa5f`
+
+Verified locally on 2026-12-31 (doubles only, no real signing or
+Apple services): `zsh packaging/test-release.sh` (4/4),
+`zsh packaging/test-install-release.sh` (8/8),
+`swift test --filter HoursAppTests.ExclusiveInstallRenameTests` (3/3),
+and the per-file `zsh -n` loop over all eight packaging scripts.
+Documentation harvest: new Packaging runbook
+(`docs/packaging-runbook.md`), shell standard refreshed in place
+(still `draft`, no standards migration), catalog and docs-index
+links, and root README distribution guidance refreshed. No code was
+changed by this closeout.
+
+Owner-operated items remain unverified and are not claimed by the
+task gates:
+
+- NOT VERIFIED: real signing/notarization — requires the release operator's Developer ID Keychain identity and Apple notary service; tests use boundary doubles.
+- NOT VERIFIED: tap creation — `dpalfery/homebrew-work-hours` and `Casks/work-hours.rb` are not created in this checkout; `brew audit`/`brew livecheck`/disposable install remain owner handoff.
+- NOT VERIFIED: macOS 26/27 smoke — no 26/27 target was exercised in this run; owner acceptance per OS/arch/channel is outstanding, as are the EPAM CPU and actual macOS version facts.
+- NOT VERIFIED: EPAM GUI/FDA first launch — requires the EPAM user and a synthetic/fixture context; no remote probing and no real protected data were used.
+
+Open PR notes carried forward, unchanged by this closeout: existing
+CI/`shell-dev` gate configuration does not cover the new zsh checks
+(the local per-file gate above is authoritative; no CI/host change
+was requested), and the legacy `install.sh` upgrade trap behaviour
+is unchanged by first-release mode. No ADR was created: every
+decision below refines existing Packaging conventions, applies
+established patterns, or is implementation detail that does not
+warrant a new ADR (see the per-row ADR waivers in the Closeout
+mapping); the durable behaviour is recorded in the canonical
+documents named there.
+
+## Closeout mapping
+
+DH1–DH3 are the three Design harvest rows, in order: DH1 runbook
+“Release eligibility and creation”, DH2 runbook “Brew, curl,
+first-launch consent and removal”, DH3 coding-standard “Shell layout,
+testing and commands”. Links are relative to this plan's folder.
+Every decision is recorded in canonical documentation; none takes a
+documentation waiver. The single documentation waiver is AP1, whose
+approval provenance is transient and is already recorded in the
+Decisions table.
+
+| ID | Destination |
+|---|---|
+| D1 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) — no ADR — ADR waiver: existing packaging conventions, Keychain-only credentials and verify-before-swap pattern refined in place — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D2 | [Packaging and release runbook — Homebrew Cask](../packaging-runbook.md#homebrew-cask) — no ADR — ADR waiver: macOS 15 floor already declared in `Package.swift`/`build.sh`; cask stanza choice only — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D3 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) — no ADR — ADR waiver: existing CI-qualifies / local-signs split, no hosted signing introduced — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D4 | [Packaging and release runbook — Homebrew Cask](../packaging-runbook.md#homebrew-cask) and [Curl install](../packaging-runbook.md#curl-install) — no ADR — ADR waiver: two consumers of one existing GitHub Releases artifact, established distribution pattern — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D5 | [Packaging and release runbook — Curl install](../packaging-runbook.md#curl-install) and [First launch, Full Disk Access and removal](../packaging-runbook.md#first-launch-full-disk-access-and-removal) — no ADR — ADR waiver: install-path alignment and fresh-grant procedure, no architecture change — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D6 | [Packaging and release runbook — First launch, Full Disk Access and removal](../packaging-runbook.md#first-launch-full-disk-access-and-removal) — no ADR — ADR waiver: greenfield uninstall-only rollback, no prior version exists — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D7 | [Packaging and release runbook — Publishing a GitHub Release](../packaging-runbook.md#publishing-a-github-release) — no ADR — ADR waiver: release payload and `release.txt` manifest format, implementation detail of the release entry point — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D8 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) — no ADR — ADR waiver: release-identity and monotonic-build enforcement on existing `VERSION`/`CFBundleVersion` rules — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D9 | [Packaging and release runbook — Curl install](../packaging-runbook.md#curl-install) — no ADR — ADR waiver: out-of-band pin handoff reusing existing SHA-256 verification, no new signing service or credential — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D10 | [Packaging and release runbook — First launch, Full Disk Access and removal](../packaging-runbook.md#first-launch-full-disk-access-and-removal) — no ADR — ADR waiver: consent-evidence procedure under the existing never-touch-real-user-data rule — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D11 | [Packaging and release runbook — Homebrew Cask](../packaging-runbook.md#homebrew-cask) — no ADR — ADR waiver: single narrow `zap` stanza, cask metadata only — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D12 | [Packaging and release runbook — Local verification gate](../packaging-runbook.md#local-verification-gate) and [shell coding standard — Testing](../standards/shell/shell.standards.md#testing) — no ADR — ADR waiver: local per-file zsh evidence requirement, existing CI unchanged — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| D13 | [Packaging and release runbook — First-release publication](../packaging-runbook.md#first-release-publication) — no ADR — ADR waiver: internal helper mode reusing the already-signed bundled `hoursctl`, no new shipped binary — documentation-impact: extends-component; impact-components: packaging, hoursctl; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Q1 | [Packaging and release runbook — intro and Publishing a GitHub Release](../packaging-runbook.md#publishing-a-github-release) — no ADR — ADR waiver: Tailscale is a fallback only, not a distribution dependency — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Q2 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) and [Owner acceptance](../packaging-runbook.md#owner-acceptance-not-automated-verification) — no ADR — ADR waiver: macOS 26/27 and CPU confirmation as release-eligibility facts — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Q3 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) — no ADR — ADR waiver: existing Developer ID identity, team and `notarytool` profile defaults, Keychain only — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Q4 | [Packaging and release runbook — First launch, Full Disk Access and removal](../packaging-runbook.md#first-launch-full-disk-access-and-removal) — no ADR — ADR waiver: greenfield fresh-grant decision under the existing bundle-ID/signer stability rule — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Q5 | [Packaging and release runbook — Homebrew Cask](../packaging-runbook.md#homebrew-cask) and [Publishing a GitHub Release](../packaging-runbook.md#publishing-a-github-release) — no ADR — ADR waiver: repository hosting split and no third-party-tap registration, hosting detail only — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| AP1 | Documentation waiver — approval provenance only; recorded in this plan's Decisions table and the finalize commit, with no lasting behavioural record needed — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| DH1 | [Packaging and release runbook — Release eligibility and creation](../packaging-runbook.md#release-eligibility-and-creation) — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| DH2 | [Packaging and release runbook — Homebrew Cask](../packaging-runbook.md#homebrew-cask), [Curl install](../packaging-runbook.md#curl-install), [First launch, Full Disk Access and removal](../packaging-runbook.md#first-launch-full-disk-access-and-removal) — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| DH3 | [shell coding standard](../standards/shell/shell.standards.md) — Naming and layout, Testing and Commands refreshed in place; no standards migration, no promotion from draft — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |
+| Packaging | [Packaging and release runbook](../packaging-runbook.md) and [shell coding standard](../standards/shell/shell.standards.md) — all three Design harvest rows for this component — documentation-impact: extends-component; impact-components: packaging; last-reviewed: 2026-12-31; status: harvested (plan Review required) |

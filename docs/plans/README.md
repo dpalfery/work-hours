@@ -20,4 +20,4 @@ Add one document per plan and list it here.
 
 | Plan | Status | Owner |
 |---|---|---|
-| [Release Work Hours to the EPAM Mac](2026-12-31-epam-release-pipeline.md) | Ready | dave |
+| [Release Work Hours to the EPAM Mac](2026-12-31-epam-release-pipeline.md) | Review required | dave |

@@ -34,7 +34,7 @@ documentation corpus itself.
 | WorkHoursApp | Application | `Sources/WorkHoursApp` | Menu bar app views and screens | — | dave | 2026-12-31 | current |
 | hoursctl | Command-line tool | `Sources/hoursctl` | Command-line hours reporting and setup checks | — | dave | 2026-12-31 | current |
 | Sync server | Service | `server` | Python sync service: HTTP, SQLite, constant-time token check | `docs/sync-api.md` | dave | 2026-12-31 | current |
-| Packaging | Packaging | `packaging` | Build, sign, install and notarize scripts | — | dave | 2026-12-31 | current |
+| Packaging | Packaging | `packaging` | Build, sign, install, notarize and release scripts | `docs/packaging-runbook.md` | dave | 2026-12-31 | current |
 | Documentation | Documentation | `docs` | The governed documentation corpus | `docs/README.md` | dave | 2026-12-31 | current |
 | Unassigned | — | — | Owner placeholder for documents not yet assigned | — | unassigned | 2026-12-31 | draft |
 
