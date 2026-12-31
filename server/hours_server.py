@@ -136,7 +136,7 @@ def validate_record(raw):
             body_json = json.dumps(
                 body, separators=(",", ":"), ensure_ascii=True, allow_nan=False
             )
-        except (TypeError, ValueError, RecursionError):
+        except TypeError, ValueError, RecursionError:
             raise ValidationError("body is not valid JSON") from None
 
     return {
@@ -467,7 +467,7 @@ class HoursHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             try:
                 self.wfile.write(data)
-            except (BrokenPipeError, ConnectionResetError):
+            except BrokenPipeError, ConnectionResetError:
                 pass
 
     def _read_body(self, path):
@@ -508,7 +508,7 @@ class HoursHandler(BaseHTTPRequestHandler):
         try:
             text = raw.decode("utf-8")
             payload = json.loads(text, parse_constant=self._reject_constant)
-        except (UnicodeDecodeError, ValueError, RecursionError):
+        except UnicodeDecodeError, ValueError, RecursionError:
             self._respond(400, {"error": "invalid JSON"}, path)
             return
         if not isinstance(payload, dict) or not isinstance(
@@ -700,7 +700,7 @@ def main(argv=None):
 
     try:
         signal.signal(signal.SIGTERM, stop)
-    except (ValueError, OSError):
+    except ValueError, OSError:
         pass
     try:
         server.serve_forever()

@@ -5,7 +5,7 @@ full local copy of the data; this service relays changes between them. The API c
 [`docs/sync-api.md`](../docs/sync-api.md).
 
 It uses only the Python standard library and runs on macOS and Linux, listening on
-`127.0.0.1:8787` by default. Run it with a supported Python (3.12 or newer) through
+`127.0.0.1:8787` by default. Run it with a supported Python (3.15 or newer) through
 `uv`, which manages the environment from `pyproject.toml` at the repository root:
 
 ```sh

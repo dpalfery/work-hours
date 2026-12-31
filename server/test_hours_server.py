@@ -143,7 +143,7 @@ class ServerHarness:
         if raw:
             try:
                 parsed = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except UnicodeDecodeError, ValueError:
                 parsed = None
         return status, parsed
 

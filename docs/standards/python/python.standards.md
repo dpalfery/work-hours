@@ -36,7 +36,7 @@ development tooling (ruff, pyright, pytest); `uv.lock` pins those tools.
 
 **Environment & Toolchain:**
 
-- Python 3.12 or newer, managed with `uv`. Never run the server on the
+- Python 3.15 or newer, managed with `uv`. Never run the server on the
   macOS Command Line Tools Python (3.9.6): Python 3.9 reached end of
   life on 2025-10-31 and that interpreter receives no security fixes.
 - Standard library only for the server itself. No runtime dependencies;
@@ -86,7 +86,7 @@ refusals (missing token, non-loopback host).
 ## Commands
 
 ```bash
-# Sync the development environment (Python 3.12+ venv + dev tools)
+# Sync the development environment (Python 3.15+ venv + dev tools)
 uv sync
 
 # Lint, format check, and type check
