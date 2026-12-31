@@ -54,7 +54,7 @@ mkdir -p "$PACKAGING_BUILD"
 swift "$ROOT/packaging/make-icon.swift" --appearance light --output "$PACKAGING_BUILD/AppIcon.icns"
 
 print -- "Assembling $APP..."
-rm -rf "$APP"
+rm -rf "${APP:?}"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 
 cp "$BIN_DIR/WorkHoursApp" "$APP/Contents/MacOS/WorkHoursApp"

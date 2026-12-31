@@ -74,10 +74,10 @@ BACKUP="$TARGET_DIR/.$APP_NAME.app.old"
 mkdir -p "$TARGET_DIR"
 
 # Stage the new copy next to the destination so the swap is a same-volume rename.
-rm -rf "$STAGE"
+rm -rf "${STAGE:?}"
 ditto "$SOURCE_APP" "$STAGE"
 if ! codesign --verify --strict "$STAGE"; then
-    rm -rf "$STAGE"
+    rm -rf "${STAGE:?}"
     die "the staged copy failed codesign --verify --strict; the installed app was left untouched"
 fi
 
@@ -90,13 +90,13 @@ if pgrep -x "WorkHoursApp" >/dev/null 2>&1; then
         sleep 0.2
     done
     if pgrep -x "WorkHoursApp" >/dev/null 2>&1; then
-        rm -rf "$STAGE"
+        rm -rf "${STAGE:?}"
         die "Work Hours is still running; quit it and run install.sh again"
     fi
 fi
 
 # Replace in one step, keeping the old copy until the new one verifies.
-rm -rf "$BACKUP"
+rm -rf "${BACKUP:?}"
 trap '[[ -e "$DEST" || ! -e "$BACKUP" ]] || mv "$BACKUP" "$DEST"' EXIT
 trap 'exit 130' INT TERM HUP
 if [[ -e "$DEST" ]]; then
@@ -109,13 +109,13 @@ if ! mv "$STAGE" "$DEST"; then
     die "could not move the new app into place"
 fi
 if ! codesign --verify --strict "$DEST"; then
-    rm -rf "$DEST"
+    rm -rf "${DEST:?}"
     if [[ -e "$BACKUP" ]]; then
         mv "$BACKUP" "$DEST"
     fi
     die "the installed copy failed codesign --verify --strict; the old copy was restored"
 fi
-rm -rf "$BACKUP"
+rm -rf "${BACKUP:?}"
 
 print -- "Installed $DEST"
 

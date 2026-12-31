@@ -4,8 +4,19 @@
 full local copy of the data; this service relays changes between them. The API contract is
 [`docs/sync-api.md`](../docs/sync-api.md).
 
-It requires Python 3.9 or newer and only the standard library. It runs on macOS and Linux and
-listens on `127.0.0.1:8787` by default.
+It uses only the Python standard library and runs on macOS and Linux, listening on
+`127.0.0.1:8787` by default. Run it with a supported Python (3.12 or newer) through
+`uv`, which manages the environment from `pyproject.toml` at the repository root:
+
+```sh
+uv sync
+uv run python server/hours_server.py \
+    --db ~/.local/share/work-hours/hours.db \
+    --token-file ~/.config/work-hours/token
+```
+
+Do not run it with the macOS Command Line Tools Python (3.9.6): Python 3.9
+reached end of life on 2025-10-31 and that interpreter receives no security fixes.
 
 ## Create a token
 
@@ -15,7 +26,7 @@ owner:
 ```sh
 mkdir -p ~/.config/work-hours
 chmod 700 ~/.config/work-hours
-(umask 077; /usr/bin/python3 -c 'import secrets; print(secrets.token_urlsafe(32))' \
+(umask 077; uv run python -c 'import secrets; print(secrets.token_urlsafe(32))' \
     > ~/.config/work-hours/token)
 ```
 
@@ -25,10 +36,13 @@ never be committed to the repository.
 ## Run the service
 
 ```sh
-/usr/bin/python3 server/hours_server.py \
+uv run python server/hours_server.py \
     --db ~/.local/share/work-hours/hours.db \
     --token-file ~/.config/work-hours/token
 ```
+
+The token file must be readable only by its owner (`chmod 600`); the server
+refuses to start with a token file readable by group or others.
 
 Options:
 
@@ -51,7 +65,7 @@ are not logged.
 Run the tests with:
 
 ```sh
-/usr/bin/python3 -m unittest discover -s server
+uv run python -m unittest discover -s server -p 'test_*.py'
 ```
 
 ## Publish over Tailscale
@@ -114,6 +128,8 @@ sudo install -d -m 700 -o hours -g hours /etc/hours /var/lib/hours
 sudo install -m 600 -o hours -g hours token /etc/hours/token
 sudo install -d /opt/work-hours
 sudo cp -R server /opt/work-hours/server
+sudo cp pyproject.toml uv.lock /opt/work-hours/
+sudo -u hours uv sync --project /opt/work-hours --frozen
 sudo cp server/hours-server.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now hours-server.service
