@@ -50,7 +50,8 @@ reset_env() {
         FIXTURE_HELPER_ARCHS FIXTURE_PROFILE_MISSING FIXTURE_SUBMIT_MODE \
         FIXTURE_STAPLE_FAIL FIXTURE_VALIDATE_FAIL FIXTURE_DITTO_FAIL \
         FIXTURE_FAIL_VERIFY FIXTURE_FAIL_HELPER_VERIFY FIXTURE_BUILD_LOG \
-        FIXTURE_CALL_LOG FIXTURE_MISSING_HELPER 2>/dev/null || true
+        FIXTURE_CALL_LOG FIXTURE_MISSING_HELPER FIXTURE_EXTRA_BAD_REQ \
+        FIXTURE_EXTRA_TEAM_DVV 2>/dev/null || true
 }
 
 # ---- boundary doubles -----------------------------------------------------
@@ -106,6 +107,9 @@ if [[ "${1:-}" == "-dvv" ]]; then
         print -u2 -- "Authority=Developer ID Application: DAVID RICH PALFERY (J2UNNQ466J)"
     fi
     print -u2 -- "TeamIdentifier=$team"
+    if [[ "${FIXTURE_EXTRA_TEAM_DVV:-0}" == "1" ]]; then
+        print -u2 -- "TeamIdentifier=BADTEAM"
+    fi
     exit 0
 fi
 
@@ -119,6 +123,9 @@ if [[ "$signer" == "apple-dev" ]]; then
     print -u2 -- "designated => identifier $ident and anchor apple generic and certificate leaf[subject.CN] = \"Apple Development: DAVID RICH PALFERY (YYR79483FR)\" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */"
 else
     print -u2 -- "designated => identifier $ident and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = $req_team"
+fi
+if [[ "${FIXTURE_EXTRA_BAD_REQ:-0}" == "1" ]]; then
+    print -u2 -- "designated => identifier \"com.evil.workhours\" and anchor apple generic and certificate leaf[subject.OU] = BADTEAM"
 fi
 exit 0
 DOUBLE
@@ -171,6 +178,11 @@ if [[ "$tool" == "notarytool" ]]; then
                 exit 0
                 ;;
             rejected)
+                print -- "Current status: Invalid"
+                exit 0
+                ;;
+            contradictory)
+                print -- "Current status: Accepted"
                 print -- "Current status: Invalid"
                 exit 0
                 ;;
@@ -444,6 +456,7 @@ refuses_unqualified_inputs() {
         "--commit=|--version|0.2.0|--previous-build|100|--target-arch|arm64|--output|$out"
         "--commit|$sha|--version|0.2|--previous-build|100|--target-arch|arm64|--output|$out"
         "--commit|$sha|--version|0.2.0|--previous-build|-1|--target-arch|arm64|--output|$out"
+        "--commit|$sha|--version|0.2.0|--previous-build|9223372036854775808|--target-arch|arm64|--output|$out"
         "--commit|$sha|--version|0.2.0|--previous-build|abc|--target-arch|arm64|--output|$out"
         "--commit|$sha|--version|0.2.0|--previous-build|100|--target-arch|ppc64|--output|$out"
         "--commit|$sha|--version|0.2.0|--previous-build|100|--target-arch|arm64|--output|$out|--bogus"
@@ -609,6 +622,16 @@ rejects_release_identity_mismatch() {
     assert_absent "$out" "wrong designated requirement output"
 
     rc=0
+    output="$(FIXTURE_EXTRA_BAD_REQ=1 run_release_capture "$base_repo" --commit "$base_sha" --version 0.2.0 --previous-build 100 --target-arch arm64 --output "$out")" || rc=$?
+    expect_fail "contradictory designated requirement" "signing" "$output" "$rc"
+    assert_absent "$out" "contradictory designated requirement output"
+
+    rc=0
+    output="$(FIXTURE_EXTRA_TEAM_DVV=1 run_release_capture "$base_repo" --commit "$base_sha" --version 0.2.0 --previous-build 100 --target-arch arm64 --output "$out")" || rc=$?
+    expect_fail "contradictory team lines" "signing" "$output" "$rc"
+    assert_absent "$out" "contradictory team lines output"
+
+    rc=0
     output="$(FIXTURE_FAIL_HELPER_VERIFY=1 run_release_capture "$base_repo" --commit "$base_sha" --version 0.2.0 --previous-build 100 --target-arch arm64 --output "$out")" || rc=$?
     expect_fail "helper verify failure" "signing" "$output" "$rc"
     assert_absent "$out" "helper verify failure output"
@@ -627,7 +650,7 @@ leaves_no_artifact_on_failure() {
     local parent="$TMP/out-leaves"
     mkdir -p "$parent"
 
-    local cases=(profile submit-rejected submit-failed staple-failed validate-failed final-archive-failed submit-archive-failed wrong-signer post-staple-verify)
+    local cases=(profile submit-rejected submit-contradictory submit-failed staple-failed validate-failed final-archive-failed submit-archive-failed wrong-signer post-staple-verify)
     local case_name
 
     for case_name in "${cases[@]}"; do
@@ -640,6 +663,7 @@ leaves_no_artifact_on_failure() {
         case "$case_name" in
             profile) export FIXTURE_PROFILE_MISSING=1 ;;
             submit-rejected) export FIXTURE_SUBMIT_MODE=rejected ;;
+            submit-contradictory) export FIXTURE_SUBMIT_MODE=contradictory ;;
             submit-failed) export FIXTURE_SUBMIT_MODE=failed ;;
             staple-failed) export FIXTURE_STAPLE_FAIL=1 ;;
             validate-failed) export FIXTURE_VALIDATE_FAIL=1 ;;
@@ -685,7 +709,7 @@ leaves_no_artifact_on_failure() {
     [[ -d "$dir_repo/dist/WorkHours.zip" ]] || fail "directory final ZIP was removed"
 
     # Release failures during notarization leave no final, submission or release output.
-    local release_cases=(profile submit-rejected submit-failed staple-failed validate-failed final-archive-failed wrong-signer post-staple-verify)
+    local release_cases=(profile submit-rejected submit-contradictory submit-failed staple-failed validate-failed final-archive-failed wrong-signer post-staple-verify)
     for case_name in "${release_cases[@]}"; do
         reset_env
         local repo="$TMP/checkouts/release-$case_name"
@@ -698,6 +722,7 @@ leaves_no_artifact_on_failure() {
         case "$case_name" in
             profile) export FIXTURE_PROFILE_MISSING=1 ;;
             submit-rejected) export FIXTURE_SUBMIT_MODE=rejected ;;
+            submit-contradictory) export FIXTURE_SUBMIT_MODE=contradictory ;;
             submit-failed) export FIXTURE_SUBMIT_MODE=failed ;;
             staple-failed) export FIXTURE_STAPLE_FAIL=1 ;;
             validate-failed) export FIXTURE_VALIDATE_FAIL=1 ;;

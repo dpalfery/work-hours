@@ -139,9 +139,14 @@ if ! notary_output="$(xcrun notarytool submit "$SUBMIT_ZIP" --keychain-profile "
     die "notarize: Apple notary submission failed"
 fi
 [[ -n "$notary_output" ]] && print -- "$notary_output"
-if ! print -r -- "$notary_output" |
-    grep -Eq '(^|[^A-Za-z])status"?[[:space:]]*:[[:space:]]*"?Accepted"?([^A-Za-z]|$)'; then
-    die "notarize: Apple did not return Accepted for this submission"
+typeset -a NOTARY_STATUSES
+NOTARY_STATUSES=()
+while IFS= read -r status_line; do
+    [[ -n "$status_line" ]] && NOTARY_STATUSES+=("$status_line")
+done < <(print -r -- "$notary_output" |
+    sed -nE 's/.*status"?[[:space:]]*:[[:space:]]*"?([A-Za-z]+).*/\1/p')
+if [[ "${NOTARY_STATUSES[-1]:-}" != "Accepted" ]]; then
+    die "notarize: Apple did not return a final Accepted status for this submission"
 fi
 
 print -- "Stapling the ticket..."

@@ -138,8 +138,8 @@ done
 [[ "$VERSION" =~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ]] ||
     die "options: --version must be MAJOR.MINOR.PATCH without leading zeros"
 [[ -n "$PREVIOUS_BUILD" ]] || die "options: --previous-build is required"
-[[ "$PREVIOUS_BUILD" =~ '^(0|[1-9][0-9]*)$' ]] ||
-    die "options: --previous-build must be a non-negative integer without leading zeros"
+[[ "$PREVIOUS_BUILD" =~ '^(0|[1-9][0-9]{0,17})$' ]] ||
+    die "options: --previous-build must be a non-negative integer (at most 18 digits, no leading zeros)"
 [[ -n "$TARGET_ARCH" ]] || die "options: --target-arch is required"
 [[ "$TARGET_ARCH" == "arm64" || "$TARGET_ARCH" == "x86_64" ]] ||
     die "options: --target-arch must be arm64 or x86_64"
@@ -213,7 +213,7 @@ fi
 if ! COMMIT_COUNT="$(git rev-list --count HEAD 2>/dev/null)"; then
     die "identity: could not count commits for the release build number"
 fi
-[[ "$COMMIT_COUNT" =~ '^[0-9]+$' ]] || die "identity: commit count is not an integer"
+[[ "$COMMIT_COUNT" =~ '^[0-9]{1,18}$' ]] || die "identity: commit count is not a supported integer"
 EXPECTED_BUILD="$(( COMMIT_COUNT + 100 ))"
 if (( EXPECTED_BUILD <= PREVIOUS_BUILD )); then
     die "identity: build $EXPECTED_BUILD for $COMMIT does not exceed --previous-build $PREVIOUS_BUILD; old commit or baseline"
@@ -250,8 +250,8 @@ fi
 
 [[ "$BUNDLE_VERSION" == "$VERSION" ]] ||
     die "build: CFBundleShortVersionString ($BUNDLE_VERSION) does not match --version ($VERSION)"
-[[ "$BUILT_BUILD" =~ '^(0|[1-9][0-9]*)$' ]] ||
-    die "build: CFBundleVersion is not an integer: $BUILT_BUILD"
+[[ "$BUILT_BUILD" =~ '^(0|[1-9][0-9]{0,17})$' ]] ||
+    die "build: CFBundleVersion is not a supported integer: $BUILT_BUILD"
 (( BUILT_BUILD > PREVIOUS_BUILD )) ||
     die "build: CFBundleVersion $BUILT_BUILD does not exceed --previous-build $PREVIOUS_BUILD"
 
@@ -285,6 +285,7 @@ ARCHITECTURES="${(j: :)COMMON_ARCHS}"
 verify_developer_id() {
     local context="$1"
     local dvv req helper_dvv helper_req
+    local count line
     if ! codesign --verify --strict "$APP" >/dev/null 2>&1; then
         die "signing: app fails codesign --verify --strict ($context)"
     fi
@@ -294,36 +295,60 @@ verify_developer_id() {
     if ! dvv="$(codesign -dvv "$APP" 2>&1)"; then
         die "signing: cannot inspect app signature ($context)"
     fi
-    print -r -- "$dvv" | grep -q '^Authority=Developer ID Application:' ||
-        die "signing: app is not signed with a Developer ID Application certificate ($context)"
+    count="$(print -r -- "$dvv" | grep -c '^Authority=Developer ID Application:' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: app must have one Developer ID Application authority ($context)"
+    count="$(print -r -- "$dvv" | grep -c '^TeamIdentifier=' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: app must have one Developer ID team line ($context)"
     print -r -- "$dvv" | grep -q "^TeamIdentifier=$TEAM_ID\$" ||
         die "signing: app Developer ID team is not $TEAM_ID ($context)"
+    count="$(print -r -- "$dvv" | grep -c '^Identifier=' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: app must have one bundle ID line ($context)"
     print -r -- "$dvv" | grep -q "^Identifier=$BUNDLE_ID\$" ||
         die "signing: app bundle ID is not $BUNDLE_ID ($context)"
     if ! helper_dvv="$(codesign -dvv "$HELPER_BIN" 2>&1)"; then
         die "signing: cannot inspect helper signature ($context)"
     fi
-    print -r -- "$helper_dvv" | grep -q '^Authority=Developer ID Application:' ||
-        die "signing: helper is not signed with a Developer ID Application certificate ($context)"
+    count="$(print -r -- "$helper_dvv" | grep -c '^Authority=Developer ID Application:' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: helper must have one Developer ID Application authority ($context)"
+    count="$(print -r -- "$helper_dvv" | grep -c '^TeamIdentifier=' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: helper must have one Developer ID team line ($context)"
     print -r -- "$helper_dvv" | grep -q "^TeamIdentifier=$TEAM_ID\$" ||
         die "signing: helper Developer ID team is not $TEAM_ID ($context)"
+    count="$(print -r -- "$helper_dvv" | grep -c '^Identifier=' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: helper must have one identifier line ($context)"
+    print -r -- "$helper_dvv" | grep -q '^Identifier=hoursctl$' ||
+        die "signing: helper identifier is not hoursctl ($context)"
     if ! req="$(codesign -d -r- "$APP" 2>&1)"; then
         die "signing: cannot read app designated requirement ($context)"
     fi
-    print -r -- "$req" | grep -q "identifier \"$BUNDLE_ID\"" ||
+    count="$(print -r -- "$req" | grep -c '^designated =>' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: app designated requirement must have one designated line ($context)"
+    line="$(print -r -- "$req" | grep '^designated =>' || true)"
+    print -r -- "$line" | grep -Fq "identifier \"$BUNDLE_ID\"" ||
         die "signing: app designated requirement has wrong identifier ($context)"
-    print -r -- "$req" | grep -q 'anchor apple generic' ||
+    print -r -- "$line" | grep -Fq 'anchor apple generic' ||
         die "signing: app designated requirement is not a Developer ID requirement ($context)"
-    print -r -- "$req" | grep -q "certificate leaf\[subject.OU\] = $TEAM_ID" ||
+    print -r -- "$line" | grep -Fq "certificate leaf[subject.OU] = $TEAM_ID" ||
         die "signing: app designated requirement has wrong team ($context)"
     if ! helper_req="$(codesign -d -r- "$HELPER_BIN" 2>&1)"; then
         die "signing: cannot read helper designated requirement ($context)"
     fi
-    print -r -- "$helper_req" | grep -q 'identifier hoursctl' ||
+    count="$(print -r -- "$helper_req" | grep -c '^designated =>' || true)"
+    [[ "$count" == "1" ]] ||
+        die "signing: helper designated requirement must have one designated line ($context)"
+    line="$(print -r -- "$helper_req" | grep '^designated =>' || true)"
+    print -r -- "$line" | grep -Fq 'identifier hoursctl' ||
         die "signing: helper designated requirement has wrong identifier ($context)"
-    print -r -- "$helper_req" | grep -q 'anchor apple generic' ||
+    print -r -- "$line" | grep -Fq 'anchor apple generic' ||
         die "signing: helper designated requirement is not a Developer ID requirement ($context)"
-    print -r -- "$helper_req" | grep -q "certificate leaf\[subject.OU\] = $TEAM_ID" ||
+    print -r -- "$line" | grep -Fq "certificate leaf[subject.OU] = $TEAM_ID" ||
         die "signing: helper designated requirement has wrong team ($context)"
 }
 
