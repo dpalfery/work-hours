@@ -1,4 +1,5 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import NotesReaders
 
@@ -91,18 +92,19 @@ enum NotesTestSupport {
     }
 }
 
-class NotesTestBase: XCTestCase {
+class NotesTestBase {
     var home: URL = URL(fileURLWithPath: "/nonexistent")
     var vault: URL = URL(fileURLWithPath: "/nonexistent")
     var context: ReaderContext!
 
-    override func setUpWithError() throws {
+    init() throws {
         home = try NotesTestSupport.makeHome()
         vault = try NotesTestSupport.addVault(in: home)
         context = NotesTestSupport.context(home: home)
-        addTeardownBlock { [home] in
-            try? FileManager.default.removeItem(at: home)
-        }
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: home)
     }
 
     func write(_ relative: String, _ text: String) throws {
@@ -117,10 +119,15 @@ class NotesTestBase: XCTestCase {
         let missingHome = URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)")
         let ctx = NotesTestSupport.context(home: missingHome)
         let interval = DateInterval(start: date("2026-12-03", 0), end: date("2026-12-04", 0))
-        XCTAssertThrowsError(try reader.read(interval, context: ctx)) { error in
+                let thrownError = #expect(throws: (any Error).self) { try reader.read(interval, context: ctx) }
+        if let error = thrownError {
             guard case ReaderError.notInstalled = error else {
-                return XCTFail("expected notInstalled, got \(error)")
+                Issue.record("expected notInstalled, got \(error)")
+                return
             }
+        
+        } else {
+            Issue.record("expected an error to be thrown")
         }
     }
 }

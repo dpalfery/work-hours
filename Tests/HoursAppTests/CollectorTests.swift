@@ -2,9 +2,9 @@ import Foundation
 import HoursApp
 import HoursCore
 import HoursStore
-import XCTest
+import Testing
 
-final class CollectorTests: XCTestCase {
+final class CollectorTests {
     private let interval = DateInterval(start: Date(timeIntervalSince1970: 1_798_000_000), duration: 86_400)
 
     private func item(_ id: String, _ kind: Evidence.Kind) -> Evidence {
@@ -29,22 +29,22 @@ final class CollectorTests: XCTestCase {
         let context = ReaderContext(home: FileManager.default.temporaryDirectory, machine: "TestMac",
                                     me: ["x"])
         let report = await Collector().run(specs: specs, interval: interval, context: context, store: store, now: Date())
-        XCTAssertEqual(report?.outcomes.count, 3)
-        XCTAssertNil(report?.storeError)
+        #expect(report?.outcomes.count == 3)
+        #expect(report?.storeError == nil)
         return Set(try await store.evidence(in: interval).map(\.id))
     }
 
-    func testAFailedReaderKeepsWhatItsGroupStoredBefore() async throws {
+    @Test func testAFailedReaderKeepsWhatItsGroupStoredBefore() async throws {
         let kept = try await ids(after: FakeError(message: "broken"))
-        XCTAssertEqual(kept, ["a-new", "a-old", "b-old", "file"])
+        #expect(kept == ["a-new", "a-old", "b-old", "file"])
         let noAccess = try await ids(after: ReaderError.needsFullDiskAccess("/x"))
-        XCTAssertEqual(noAccess, ["a-new", "a-old", "b-old", "file"])
+        #expect(noAccess == ["a-new", "a-old", "b-old", "file"])
     }
 
-    func testEvidenceThatIsGoneIsRemovedWhenEveryReaderWorked() async throws {
+    @Test func testEvidenceThatIsGoneIsRemovedWhenEveryReaderWorked() async throws {
         let replaced = try await ids(after: nil)
-        XCTAssertEqual(replaced, ["a-new", "file"])
+        #expect(replaced == ["a-new", "file"])
         let notInstalled = try await ids(after: ReaderError.notInstalled("x"))
-        XCTAssertEqual(notInstalled, ["a-new", "file"])
+        #expect(notInstalled == ["a-new", "file"])
     }
 }

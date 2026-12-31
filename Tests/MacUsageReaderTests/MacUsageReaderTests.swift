@@ -1,4 +1,5 @@
-import XCTest
+import Foundation
+import Testing
 @testable import MacUsageReader
 
-final class MacUsageReaderTests: XCTestCase {}
+final class MacUsageReaderTests {}

@@ -1,27 +1,30 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import GitReader
 
-final class GitReaderTests: XCTestCase {
+final class GitReaderTests {
     private var root: URL!
     private var home: URL!
     /// A fixed minute boundary, well in the past so git's own current-time reflog entries fall outside test intervals.
     private let base = 1_600_000_020
 
-    override func setUpWithError() throws {
+    init() throws {
+
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("GitReaderTests-\(UUID().uuidString)", isDirectory: true)
         home = root.appendingPathComponent("home", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
     // MARK: - Tests
 
-    func testTwoClonesShareCommitsOnce() throws {
+    @Test func testTwoClonesShareCommitsOnce() throws {
         let source = root.appendingPathComponent("source", isDirectory: true)
         try makeRepo(at: source)
         let sha1 = try commit("first commit", in: source, at: base)
@@ -42,28 +45,27 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context())
 
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(commits.count, 2)
-        XCTAssertEqual(Set(commits.map(\.id)), [Evidence.id(.commit, sha1), Evidence.id(.commit, sha2)])
-        XCTAssertEqual(Set(commits.map(\.localDetail)), ["first commit", "second commit"])
-        XCTAssertTrue(commits.allSatisfy { $0.project == "paper-boat" })
-        XCTAssertTrue(commits.allSatisfy { $0.machine == Evidence.elsewhere }, "clones only received these")
-        XCTAssertEqual(commits.first { $0.localDetail == "first commit" }?.start,
-                       Date(timeIntervalSince1970: TimeInterval(base)))
-        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
-        XCTAssertEqual(result.note, "2 repos, 2 events")
+        #expect(commits.count == 2)
+        #expect(Set(commits.map(\.id)) == [Evidence.id(.commit, sha1), Evidence.id(.commit, sha2)])
+        #expect(Set(commits.map(\.localDetail)) == ["first commit", "second commit"])
+        #expect(commits.allSatisfy { $0.project == "paper-boat" })
+        #expect(commits.allSatisfy { $0.machine == Evidence.elsewhere }, "clones only received these")
+        #expect(commits.first { $0.localDetail == "first commit" }?.start == Date(timeIntervalSince1970: TimeInterval(base)))
+        #expect(result.warnings.isEmpty, "\(result.warnings)")
+        #expect(result.note == "2 repos, 2 events")
     }
 
-    func testCommitMadeHereKeepsItsMacEvenWhenAnotherCloneFetchedIt() throws {
+    @Test func testCommitMadeHereKeepsItsMacEvenWhenAnotherCloneFetchedIt() throws {
         let made = home.appendingPathComponent("b-made", isDirectory: true)
         try makeRepo(at: made)
         try commit("made here", in: made, at: base)
         try git(["clone", "-q", made.path, home.appendingPathComponent("a-clone").path], in: root)
         let interval = DateInterval(start: Date(timeIntervalSince1970: TimeInterval(base - 60)), duration: 120)
         let commits = try GitReader().read(interval, context: context()).evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(commits.map(\.machine), ["mac-a"])
+        #expect(commits.map(\.machine) == ["mac-a"])
     }
 
-    func testWorktreeSharesCommonDirectory() throws {
+    @Test func testWorktreeSharesCommonDirectory() throws {
         let repo = home.appendingPathComponent("repos/demo", isDirectory: true)
         try makeRepo(at: repo)
         let mainSHA = try commit("main work", in: repo, at: base)
@@ -75,8 +77,8 @@ final class GitReaderTests: XCTestCase {
         try git(["worktree", "add", "-q", "-b", "feature", wt.path], in: repo)
         let gitEntry = wt.appendingPathComponent(".git")
         var isDirectory: ObjCBool = false
-        XCTAssertTrue(FileManager.default.fileExists(atPath: gitEntry.path, isDirectory: &isDirectory))
-        XCTAssertFalse(isDirectory.boolValue)
+        #expect(FileManager.default.fileExists(atPath: gitEntry.path, isDirectory: &isDirectory))
+        #expect(!(isDirectory.boolValue))
         let featureSHA = try commit("feature work", in: wt, at: base + 120)
 
         let interval = DateInterval(start: Date(timeIntervalSince1970: TimeInterval(base - 60)),
@@ -84,14 +86,14 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context())
 
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(commits.count, 2)
-        XCTAssertEqual(Set(commits.map(\.id)), [Evidence.id(.commit, mainSHA), Evidence.id(.commit, featureSHA)])
-        XCTAssertTrue(commits.allSatisfy { $0.project == "paper-boat" })
-        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
-        XCTAssertEqual(result.note, "1 repos, 2 events")
+        #expect(commits.count == 2)
+        #expect(Set(commits.map(\.id)) == [Evidence.id(.commit, mainSHA), Evidence.id(.commit, featureSHA)])
+        #expect(commits.allSatisfy { $0.project == "paper-boat" })
+        #expect(result.warnings.isEmpty, "\(result.warnings)")
+        #expect(result.note == "1 repos, 2 events")
     }
 
-    func testDetachedWorktreeCommitsAndMergesAreMadeHere() throws {
+    @Test func testDetachedWorktreeCommitsAndMergesAreMadeHere() throws {
         let repo = home.appendingPathComponent("repos/demo", isDirectory: true)
         try makeRepo(at: repo)
         _ = try commit("base", in: repo, at: base)
@@ -105,11 +107,11 @@ final class GitReaderTests: XCTestCase {
 
         let interval = DateInterval(start: Date(timeIntervalSince1970: TimeInterval(base - 60)), end: Date() + 60)
         let commits = try GitReader().read(interval, context: context(machine: "mac-a")).evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(commits.count, 4)
-        XCTAssertEqual(Set(commits.map(\.machine)), ["mac-a"])
+        #expect(commits.count == 4)
+        #expect(Set(commits.map(\.machine)) == ["mac-a"])
     }
 
-    func testAuthorIdentityFiltersCommits() throws {
+    @Test func testAuthorIdentityFiltersCommits() throws {
         let repo = home.appendingPathComponent("repos/identity", isDirectory: true)
         try makeRepo(at: repo)
         let byName = try commit("by name", in: repo, at: base)
@@ -123,13 +125,13 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context())
 
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(Set(commits.map(\.id)), [Evidence.id(.commit, byName), Evidence.id(.commit, byEmail),
+        #expect(Set(commits.map(\.id)) == [Evidence.id(.commit, byName), Evidence.id(.commit, byEmail),
                                                Evidence.id(.commit, byLocalIdentity)])
-        XCTAssertEqual(Set(commits.map(\.localDetail)), ["by name", "by email", "by local identity"])
-        XCTAssertFalse(commits.contains { $0.localDetail == "not me" })
+        #expect(Set(commits.map(\.localDetail)) == ["by name", "by email", "by local identity"])
+        #expect(!(commits.contains { $0.localDetail == "not me" }))
     }
 
-    func testProjectResolutionAndCredentialStripping() throws {
+    @Test func testProjectResolutionAndCredentialStripping() throws {
         let matcher = ProjectMatcher([
             ProjectDefinition(name: "Leaked", patterns: ["s3cr3t", "hunter2", "alice:", "bob:"]),
             ProjectDefinition(name: "Known", patterns: ["example\\.com/known", "/Code/knownfolder/"]),
@@ -158,19 +160,19 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context(matcher: matcher))
 
         let byID = Dictionary(uniqueKeysWithValues: result.evidence.filter { $0.kind == .commit }.map { ($0.id, $0) })
-        XCTAssertEqual(byID[Evidence.id(.commit, widgetSHA)]?.project, "repo:widget")
-        XCTAssertEqual(byID[Evidence.id(.commit, knownRemoteSHA)]?.project, "Known")
-        XCTAssertEqual(byID[Evidence.id(.commit, knownFolderSHA)]?.project, "Known")
-        XCTAssertEqual(byID[Evidence.id(.commit, plainSHA)]?.project, "repo:plain-project")
+        #expect(byID[Evidence.id(.commit, widgetSHA)]?.project == "repo:widget")
+        #expect(byID[Evidence.id(.commit, knownRemoteSHA)]?.project == "Known")
+        #expect(byID[Evidence.id(.commit, knownFolderSHA)]?.project == "Known")
+        #expect(byID[Evidence.id(.commit, plainSHA)]?.project == "repo:plain-project")
 
         let dump = result.evidence.map { "\($0.id) \($0.kind.rawValue) \($0.project ?? "") \($0.localDetail ?? "")" }
             .joined(separator: "\n") + "\n" + result.note + "\n" + result.warnings.joined(separator: "\n")
-        XCTAssertFalse(dump.contains("s3cr3t"))
-        XCTAssertFalse(dump.contains("hunter2"))
-        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
+        #expect(!(dump.contains("s3cr3t")))
+        #expect(!(dump.contains("hunter2")))
+        #expect(result.warnings.isEmpty, "\(result.warnings)")
     }
 
-    func testEmptyRepositoryHasNoWarnings() throws {
+    @Test func testEmptyRepositoryHasNoWarnings() throws {
         let empty = home.appendingPathComponent("repos/empty", isDirectory: true)
         try makeRepo(at: empty)
 
@@ -178,12 +180,12 @@ final class GitReaderTests: XCTestCase {
                                     end: Date(timeIntervalSince1970: TimeInterval(base + 60)))
         let result = try GitReader().read(interval, context: context())
 
-        XCTAssertTrue(result.evidence.isEmpty)
-        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
-        XCTAssertEqual(result.note, "1 repos, 0 events")
+        #expect(result.evidence.isEmpty)
+        #expect(result.warnings.isEmpty, "\(result.warnings)")
+        #expect(result.note == "1 repos, 0 events")
     }
 
-    func testCorruptRepositoryWarnsAndGoodRepositoryIsStillRead() throws {
+    @Test func testCorruptRepositoryWarnsAndGoodRepositoryIsStillRead() throws {
         let good = home.appendingPathComponent("repos/good", isDirectory: true)
         try makeRepo(at: good)
         let sha = try commit("good commit", in: good, at: base)
@@ -197,14 +199,14 @@ final class GitReaderTests: XCTestCase {
                                     end: Date(timeIntervalSince1970: TimeInterval(base + 60)))
         let result = try GitReader().read(interval, context: context())
 
-        XCTAssertEqual(result.evidence.map(\.id), [Evidence.id(.commit, sha)])
-        XCTAssertEqual(result.evidence.first?.project, "repo:good")
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.contains { $0.contains("broken") }, "\(result.warnings)")
-        XCTAssertFalse(result.warnings.joined().contains("garbage-content"))
+        #expect(result.evidence.map(\.id) == [Evidence.id(.commit, sha)])
+        #expect(result.evidence.first?.project == "repo:good")
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.contains { $0.contains("broken") }, "\(result.warnings)")
+        #expect(!(result.warnings.joined().contains("garbage-content")))
     }
 
-    func testIntervalEdges() throws {
+    @Test func testIntervalEdges() throws {
         let repo = home.appendingPathComponent("repos/edges", isDirectory: true)
         try makeRepo(at: repo)
         let before = try commit("before", in: repo, at: base - 1)
@@ -218,14 +220,14 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context())
 
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(commits.count, 3)
-        XCTAssertEqual(Set(commits.map(\.id)), [Evidence.id(.commit, atStart), Evidence.id(.commit, middle),
+        #expect(commits.count == 3)
+        #expect(Set(commits.map(\.id)) == [Evidence.id(.commit, atStart), Evidence.id(.commit, middle),
                                                Evidence.id(.commit, atEnd)])
-        XCTAssertFalse(commits.contains { $0.id == Evidence.id(.commit, before) })
-        XCTAssertFalse(commits.contains { $0.id == Evidence.id(.commit, after) })
+        #expect(!(commits.contains { $0.id == Evidence.id(.commit, before) }))
+        #expect(!(commits.contains { $0.id == Evidence.id(.commit, after) }))
     }
 
-    func testReflogActionsCollapsePerProjectPerMinute() throws {
+    @Test func testReflogActionsCollapsePerProjectPerMinute() throws {
         let repo1 = home.appendingPathComponent("repos/actions1", isDirectory: true)
         try makeRepo(at: repo1)
         try git(["remote", "add", "origin", "https://example.com/acme/paper-boat.git"], in: repo1)
@@ -267,18 +269,16 @@ final class GitReaderTests: XCTestCase {
 
         let actions = result.evidence.filter { $0.kind == .gitAction }
         let buckets = [base + 60, base + 180, base + 360, base + 420, base + 480, base + 540, base + 600, base + 720]
-        XCTAssertEqual(actions.count, buckets.count)
-        XCTAssertEqual(Set(actions.map(\.start)), Set(buckets.map { Date(timeIntervalSince1970: TimeInterval($0)) }))
-        XCTAssertEqual(Set(actions.map(\.id)),
-                       Set(buckets.map { Evidence.id(.gitAction, "paper-boat", String($0), "mac-a") }))
-        XCTAssertTrue(actions.allSatisfy { $0.project == "paper-boat" && $0.machine == "mac-a" })
+        #expect(actions.count == buckets.count)
+        #expect(Set(actions.map(\.start)) == Set(buckets.map { Date(timeIntervalSince1970: TimeInterval($0)) }))
+        #expect(Set(actions.map(\.id)) == Set(buckets.map { Evidence.id(.gitAction, "paper-boat", String($0), "mac-a") }))
+        #expect(actions.allSatisfy { $0.project == "paper-boat" && $0.machine == "mac-a" })
 
         let otherMachine = try GitReader().read(interval, context: context(machine: "mac-b"))
-        XCTAssertEqual(Set(otherMachine.evidence.filter { $0.kind == .gitAction }.map(\.id)),
-                       Set(buckets.map { Evidence.id(.gitAction, "paper-boat", String($0), "mac-b") }))
+        #expect(Set(otherMachine.evidence.filter { $0.kind == .gitAction }.map(\.id)) == Set(buckets.map { Evidence.id(.gitAction, "paper-boat", String($0), "mac-b") }))
     }
 
-    func testSkipsIgnoredFoldersAndTooDeepRepositories() throws {
+    @Test func testSkipsIgnoredFoldersAndTooDeepRepositories() throws {
         let valid = home.appendingPathComponent("repos/valid", isDirectory: true)
         try makeRepo(at: valid)
         let validSHA = try commit("valid commit", in: valid, at: base)
@@ -303,12 +303,12 @@ final class GitReaderTests: XCTestCase {
         let result = try GitReader().read(interval, context: context())
 
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertEqual(Set(commits.map(\.id)), [Evidence.id(.commit, validSHA), Evidence.id(.commit, depthSixSHA)])
-        XCTAssertFalse(commits.contains { $0.localDetail == "hidden commit" })
-        XCTAssertFalse(commits.contains { $0.localDetail == "depth seven commit" })
+        #expect(Set(commits.map(\.id)) == [Evidence.id(.commit, validSHA), Evidence.id(.commit, depthSixSHA)])
+        #expect(!(commits.contains { $0.localDetail == "hidden commit" }))
+        #expect(!(commits.contains { $0.localDetail == "depth seven commit" }))
     }
 
-    func testEmptyMeReturnsNoCommitsAndWarns() throws {
+    @Test func testEmptyMeReturnsNoCommitsAndWarns() throws {
         let repo = home.appendingPathComponent("repos/no-identity", isDirectory: true)
         try makeRepo(at: repo)
         let made = try commit("mine", in: repo, at: base)
@@ -316,9 +316,9 @@ final class GitReaderTests: XCTestCase {
                                     end: Date(timeIntervalSince1970: TimeInterval(base + 60)))
         let result = try GitReader().read(interval, context: context(me: []))
         let commits = result.evidence.filter { $0.kind == .commit }
-        XCTAssertTrue(commits.isEmpty)
-        XCTAssertFalse(commits.contains { $0.id == Evidence.id(.commit, made) })
-        XCTAssertTrue(result.warnings.contains("Add your name in Settings so your commits count"))
+        #expect(commits.isEmpty)
+        #expect(!(commits.contains { $0.id == Evidence.id(.commit, made) }))
+        #expect(result.warnings.contains("Add your name in Settings so your commits count"))
     }
 
     // MARK: - Fixtures

@@ -1,21 +1,23 @@
 import Foundation
 import HoursCore
-import XCTest
+import Testing
 @testable import FilesReader
 
-final class OldLayoutFilesRecordTests: XCTestCase {
+final class OldLayoutFilesRecordTests {
     private var home: URL!
     private var oneDrive: URL!
     private let base: Int64 = 1_796_200_000
 
-    override func setUpWithError() throws {
+    init() throws {
+
         home = FileManager.default.temporaryDirectory
             .appendingPathComponent("OldLayoutFiles-\(UUID().uuidString)", isDirectory: true)
         oneDrive = home.appending(path: "Library/CloudStorage/OneDrive-Contoso")
         try FileManager.default.createDirectory(at: oneDrive, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let home { try? FileManager.default.removeItem(at: home) }
     }
 
@@ -28,7 +30,7 @@ final class OldLayoutFilesRecordTests: XCTestCase {
                                               ofItemAtPath: url.path)
     }
 
-    func testRecordOldFilesReaderOnOldLayout() throws {
+    @Test func testRecordOldFilesReaderOnOldLayout() throws {
         try addFile("ClientOne/plan.md", offset: 60)
         try addFile("Shortcuts/Shared.md", offset: 120)
         try addFile("1-Personal/Journal/note.md", offset: 180)
@@ -56,10 +58,10 @@ final class OldLayoutFilesRecordTests: XCTestCase {
             return "\(e.id)|\(e.kind.rawValue)|\(start)|\(start)|\(e.project ?? "-")|\(e.localDetail ?? "-")|\(e.machine)"
         }.joined(separator: "\n")
         // Recorded from the old FilesReader on this fixture before it moved to configuration.
-        XCTAssertEqual(lines, """
+        #expect(lines == """
         1c4679550257ca7435778d89571ad9cb|fileEdit|1796200060|1796200060|MatchedClient|plan.md|TestMac
         5c5bf7c5972f2bf2146b0c76a3f9be40|fileShared|1796200120|1796200120|-|Shared.md|TestMac
         """)
-        XCTAssertEqual(result.note, "2 files; 0 last edited by teammates and left out")
+        #expect(result.note == "2 files; 0 last edited by teammates and left out")
     }
 }

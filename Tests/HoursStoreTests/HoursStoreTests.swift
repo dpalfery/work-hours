@@ -1,19 +1,21 @@
 import Foundation
 import HoursCore
 import SQLite3
-import XCTest
+import Testing
 @testable import HoursStore
 
-final class HoursStoreTests: XCTestCase {
+final class HoursStoreTests {
     private var root: URL!
 
-    override func setUpWithError() throws {
+    init() throws {
+
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("HoursStoreTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
@@ -55,38 +57,38 @@ final class HoursStoreTests: XCTestCase {
 
     // MARK: - File, schema, defaults
 
-    func testFileModeWALAndSchemaVersion() async throws {
+    @Test func testFileModeWALAndSchemaVersion() async throws {
         let url = fileURL()
         let store = try HoursStore(url: url, machine: "Alpha")
         _ = try await store.projects()
 
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
-        XCTAssertEqual(rawSQLiteText(url.path, "PRAGMA journal_mode"), "wal")
-        XCTAssertEqual(rawSQLiteText(url.path, "PRAGMA user_version"), "1")
+        #expect(attributes[.posixPermissions] as? Int == 0o600)
+        #expect(rawSQLiteText(url.path, "PRAGMA journal_mode") == "wal")
+        #expect(rawSQLiteText(url.path, "PRAGMA user_version") == "1")
     }
 
-    func testMemoryStoreStartsEmpty() async throws {
+    @Test func testMemoryStoreStartsEmpty() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let codes = try await store.codes()
         let projects = try await store.projects()
         let rules = try await store.rules()
-        XCTAssertTrue(codes.isEmpty)
-        XCTAssertTrue(projects.isEmpty)
-        XCTAssertTrue(rules.isEmpty)
+        #expect(codes.isEmpty)
+        #expect(projects.isEmpty)
+        #expect(rules.isEmpty)
     }
 
-    func testLegacySeededRowsStayUntouchedUntilImportTouchesThem() async throws {
+    @Test func testLegacySeededRowsStayUntouchedUntilImportTouchesThem() async throws {
         let url = fileURL()
         let store = try HoursStore(url: url, machine: "Alpha")
         let initialProjects = try await store.projects()
         let initialCodes = try await store.codes()
         let initialRules = try await store.rules()
         let initialPending = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(initialProjects.isEmpty)
-        XCTAssertTrue(initialCodes.isEmpty)
-        XCTAssertTrue(initialRules.isEmpty)
-        XCTAssertTrue(initialPending.isEmpty)
+        #expect(initialProjects.isEmpty)
+        #expect(initialCodes.isEmpty)
+        #expect(initialRules.isEmpty)
+        #expect(initialPending.isEmpty)
 
         let body = #"{"order":0,"item":{"name":"LARK","patterns":["lark"]}}"#
         try rawSQLiteExecute(url.path, """
@@ -96,36 +98,36 @@ final class HoursStoreTests: XCTestCase {
 
         let reopened = try HoursStore(url: url, machine: "Alpha")
         let projects = try await reopened.projects()
-        XCTAssertEqual(projects, [ProjectDefinition(name: "LARK", patterns: ["lark"])])
-        XCTAssertEqual(rawSQLiteText(url.path,
-            "SELECT updated_ms FROM records WHERE tbl = 'projects' AND id = 'LARK'"), "0")
-        XCTAssertEqual(rawSQLiteText(url.path,
-            "SELECT machine FROM records WHERE tbl = 'projects' AND id = 'LARK'"), "defaults")
+        #expect(projects == [ProjectDefinition(name: "LARK", patterns: ["lark"])])
+        #expect(rawSQLiteText(url.path,
+            "SELECT updated_ms FROM records WHERE tbl = 'projects' AND id = 'LARK'") == "0")
+        #expect(rawSQLiteText(url.path,
+            "SELECT machine FROM records WHERE tbl = 'projects' AND id = 'LARK'") == "defaults")
         let beforeImport = try await reopened.pendingRecords(limit: 100)
-        XCTAssertTrue(beforeImport.isEmpty)
+        #expect(beforeImport.isEmpty)
 
         // Importing the same content touches the seeded row and queues a normal pending row.
         let setup = SetupFile(version: 1, projects: [ProjectDefinition(name: "LARK", patterns: ["lark"])])
         try await reopened.importSetup(setup)
         let pending = try await reopened.pendingRecords(limit: 100)
-        XCTAssertEqual(pending.map(\.id), ["LARK"])
-        XCTAssertNotEqual(rawSQLiteText(url.path,
-            "SELECT updated_ms FROM records WHERE tbl = 'projects' AND id = 'LARK'"), "0")
-        XCTAssertEqual(rawSQLiteText(url.path,
-            "SELECT machine FROM records WHERE tbl = 'projects' AND id = 'LARK'"), "Alpha")
+        #expect(pending.map(\.id) == ["LARK"])
+        #expect(rawSQLiteText(url.path,
+            "SELECT updated_ms FROM records WHERE tbl = 'projects' AND id = 'LARK'") != "0")
+        #expect(rawSQLiteText(url.path,
+            "SELECT machine FROM records WHERE tbl = 'projects' AND id = 'LARK'") == "Alpha")
 
         // Importing the same file again changes nothing.
         try await reopened.markPushed(pending)
         try await reopened.importSetup(setup)
         let afterSecondImport = try await reopened.pendingRecords(limit: 100)
-        XCTAssertTrue(afterSecondImport.isEmpty)
+        #expect(afterSecondImport.isEmpty)
         let afterProjects = try await reopened.projects()
-        XCTAssertEqual(afterProjects, projects)
+        #expect(afterProjects == projects)
     }
 
     // MARK: - Evidence
 
-    func testReplaceEvidenceAddsUpdatesDeletesAndSecondCallIsQuiet() async throws {
+    @Test func testReplaceEvidenceAddsUpdatesDeletesAndSecondCallIsQuiet() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
         let e1 = evidence("e1", start: base.addingTimeInterval(10), detail: "secret subject")
@@ -133,64 +135,64 @@ final class HoursStoreTests: XCTestCase {
 
         try await store.replaceEvidence([e1, e2], kinds: [.commit, .prompt], in: interval)
         let list = try await store.evidence(in: interval)
-        XCTAssertEqual(Set(list.map(\.id)), ["e1", "e2"])
-        XCTAssertEqual(list.first { $0.id == "e1" }?.localDetail, "secret subject")
-        XCTAssertEqual(list.first { $0.id == "e1" }?.start, base.addingTimeInterval(10).roundedToMilliseconds())
+        #expect(Set(list.map(\.id)) == ["e1", "e2"])
+        #expect(list.first { $0.id == "e1" }?.localDetail == "secret subject")
+        #expect(list.first { $0.id == "e1" }?.start == base.addingTimeInterval(10).roundedToMilliseconds())
 
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(pending.map(\.id)), ["e1", "e2"])
+        #expect(Set(pending.map(\.id)) == ["e1", "e2"])
         for record in pending {
             let raw = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
-            XCTAssertFalse(raw.contains("localDetail"))
-            XCTAssertFalse(raw.contains("secret"))
+            #expect(!(raw.contains("localDetail")))
+            #expect(!(raw.contains("secret")))
             guard let bodyValue = record.body, case .object(let body) = bodyValue else {
-                return XCTFail("missing evidence body")
+                Issue.record("missing evidence body"); return
             }
             let expectedStart = base.addingTimeInterval(record.id == "e1" ? 10 : 20)
-            XCTAssertEqual(body["start"], .string(SyncTimeString(expectedStart)))
-            XCTAssertEqual(body["end"], .string(SyncTimeString(expectedStart)))
+            #expect(body["start"] == .string(SyncTimeString(expectedStart)))
+            #expect(body["end"] == .string(SyncTimeString(expectedStart)))
             for (key, value) in body {
                 switch value {
                 case .string(let text):
-                    XCTAssertLessThanOrEqual(text.count, 500, key)
+                    #expect(text.count <= 500)
                 case .null:
                     break
                 default:
-                    XCTFail("evidence body value for \(key) is not a string or null")
+                    Issue.record("evidence body value for \(key) is not a string or null")
                 }
             }
         }
 
         try await store.markPushed(pending)
         let value8 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value8)
+        #expect(value8)
 
         // The identical call changes nothing and queues nothing.
         try await store.replaceEvidence([e1, e2], kinds: [.commit, .prompt], in: interval)
         let value9 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value9)
+        #expect(value9)
 
         // Update e1 and drop e2.
         let changed = evidence("e1", start: base.addingTimeInterval(10), project: "ELM", detail: "new detail")
         try await store.replaceEvidence([changed], kinds: [.commit, .prompt], in: interval)
         let pendingAfter = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(pendingAfter.map(\.id)), ["e1", "e2"])
-        XCTAssertEqual(pendingAfter.first { $0.id == "e2" }?.deleted, true)
-        XCTAssertNil(pendingAfter.first { $0.id == "e2" }?.body)
+        #expect(Set(pendingAfter.map(\.id)) == ["e1", "e2"])
+        #expect(pendingAfter.first { $0.id == "e2" }?.deleted == true)
+        #expect(pendingAfter.first { $0.id == "e2" }?.body == nil)
         let after = try await store.evidence(in: interval)
-        XCTAssertEqual(after.map(\.id), ["e1"])
-        XCTAssertEqual(after.first?.project, "ELM")
-        XCTAssertEqual(after.first?.localDetail, "new detail")
+        #expect(after.map(\.id) == ["e1"])
+        #expect(after.first?.project == "ELM")
+        #expect(after.first?.localDetail == "new detail")
 
         try await store.markPushed(pendingAfter)
         try await store.replaceEvidence([changed], kinds: [.commit, .prompt], in: interval)
         let value10 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value10)
+        #expect(value10)
         let value11 = try await store.evidence(in: interval).map(\.id)
-        XCTAssertEqual(value11, ["e1"])
+        #expect(value11 == ["e1"])
     }
 
-    func testSharedEvidenceMergingRules() async throws {
+    @Test func testSharedEvidenceMergingRules() async throws {
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
         let start = base.addingTimeInterval(5)
 
@@ -206,10 +208,10 @@ final class HoursStoreTests: XCTestCase {
         try await storeB.replaceEvidence([evidence("shared", start: start, machine: "Beta", detail: "from B")],
                                          kinds: [.commit], in: interval)
         let onB = try await storeB.evidence(in: interval)
-        XCTAssertEqual(onB.first?.machine, "Alpha")
-        XCTAssertEqual(onB.first?.localDetail, "from B")
+        #expect(onB.first?.machine == "Alpha")
+        #expect(onB.first?.localDetail == "from B")
         let value12 = try await storeB.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value12)
+        #expect(value12)
 
         // A real Mac name beats elsewhere, and once real it stays put.
         let storeC = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Beta")
@@ -219,19 +221,19 @@ final class HoursStoreTests: XCTestCase {
         try await storeC.replaceEvidence([evidence("commit1", start: start, machine: "Alpha")],
                                          kinds: [.commit], in: interval)
         let promoted = try await storeC.pendingRecords(limit: 100)
-        XCTAssertEqual(promoted.count, 1)
+        #expect(promoted.count == 1)
         if let promotedBody = promoted.first?.body, case .object(let body) = promotedBody {
-            XCTAssertEqual(body["machine"], .string("Alpha"))
+            #expect(body["machine"] == .string("Alpha"))
         } else {
-            XCTFail("missing promoted body")
+            Issue.record("missing promoted body")
         }
         try await storeC.markPushed(promoted)
         try await storeC.replaceEvidence([evidence("commit1", start: start, machine: Evidence.elsewhere)],
                                          kinds: [.commit], in: interval)
         let value13 = try await storeC.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value13)
+        #expect(value13)
         let value14 = try await storeC.evidence(in: interval).first?.machine
-        XCTAssertEqual(value14, "Alpha")
+        #expect(value14 == "Alpha")
 
         // This Mac may delete a row only when it carries its own name.
         let storeD = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Beta")
@@ -242,13 +244,13 @@ final class HoursStoreTests: XCTestCase {
         try await storeD.markPushed(try await storeD.pendingRecords(limit: 100))
         try await storeD.replaceEvidence([], kinds: [.commit], in: interval)
         let deletes = try await storeD.pendingRecords(limit: 100)
-        XCTAssertEqual(deletes.map(\.id), ["own"])
-        XCTAssertEqual(deletes.first?.deleted, true)
+        #expect(deletes.map(\.id) == ["own"])
+        #expect(deletes.first?.deleted == true)
         let value15 = Set(try await storeD.evidence(in: interval).map(\.id))
-        XCTAssertEqual(value15, ["theirs", "unknown"])
+        #expect(value15 == ["theirs", "unknown"])
     }
 
-    func testReplacingOneDayLeavesItemsAtTheNextMidnightAlone() async throws {
+    @Test func testReplacingOneDayLeavesItemsAtTheNextMidnightAlone() async throws {
         let store = try HoursStore(url: fileURL(), machine: "A")
         let midnight = Date(timeIntervalSince1970: 1_797_000_000)
         let day = DateInterval(start: midnight.addingTimeInterval(-86_400), end: midnight)
@@ -256,20 +258,20 @@ final class HoursStoreTests: XCTestCase {
         try await store.replaceEvidence([evidence("next", start: midnight, machine: "A")], kinds: [.commit], in: next)
         try await store.replaceEvidence([], kinds: [.commit], in: day)
         let kept = try await store.evidence(in: next)
-        XCTAssertEqual(kept.map(\.id), ["next"])
+        #expect(kept.map(\.id) == ["next"])
     }
 
-    func testKeepingMissingAddsWithoutDeleting() async throws {
+    @Test func testKeepingMissingAddsWithoutDeleting() async throws {
         let store = try HoursStore(url: fileURL(), machine: "Alpha")
         let interval = DateInterval(start: base, duration: 600)
         try await store.replaceEvidence([evidence("old", start: base)], kinds: [.commit], in: interval)
         try await store.replaceEvidence([evidence("new", start: base)], kinds: [.commit], in: interval, keepingMissing: true)
         let kept = try await store.evidence(in: interval)
-        XCTAssertEqual(kept.map(\.id), ["new", "old"])
+        #expect(kept.map(\.id) == ["new", "old"])
     }
 
     /// Each Mac may see the same commit under another project name. They must settle, not take turns.
-    func testTwoMacsWithDifferentFactsSettle() async throws {
+    @Test func testTwoMacsWithDifferentFactsSettle() async throws {
         let start = Date(timeIntervalSince1970: 1_797_000_000)
         let interval = DateInterval(start: start, duration: 86_400)
         for (machineA, machineB) in [("A", "B"), ("A", Evidence.elsewhere), (Evidence.elsewhere, Evidence.elsewhere)] {
@@ -287,12 +289,12 @@ final class HoursStoreTests: XCTestCase {
                 }
             }
             let left = try await a.evidence(in: interval), right = try await b.evidence(in: interval)
-            XCTAssertEqual(left.map(\.project), right.map(\.project))
-            XCTAssertLessThanOrEqual(writes, 2, "\(machineA) and \(machineB) keep overwriting each other")
+            #expect(left.map(\.project) == right.map(\.project))
+            #expect(writes <= 2)
         }
     }
 
-    func testEvidenceIntervalEdgesAndKinds() async throws {
+    @Test func testEvidenceIntervalEdgesAndKinds() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(600))
         let before = evidence("before", start: base.addingTimeInterval(-1))
@@ -303,64 +305,64 @@ final class HoursStoreTests: XCTestCase {
         try await store.replaceEvidence([before, atStart, atEnd, after, otherKind],
                                         kinds: [.commit], in: interval)
         let kept = try await store.evidence(in: interval)
-        XCTAssertEqual(Set(kept.map(\.id)), ["start"])
+        #expect(Set(kept.map(\.id)) == ["start"])
     }
 
     // MARK: - Settings
 
-    func testSaveListsOnlyChangedMovedOrRemovedItems() async throws {
+    @Test func testSaveListsOnlyChangedMovedOrRemovedItems() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         try await store.saveProjects([])
         try await store.markPushed(try await store.pendingRecords(limit: 1000))
         let value16 = try await store.projects().isEmpty
-        XCTAssertTrue(value16)
+        #expect(value16)
 
         let p1 = ProjectDefinition(name: "P1", patterns: ["one"])
         let p2 = ProjectDefinition(name: "P2", patterns: ["two"])
         let p3 = ProjectDefinition(name: "P3", patterns: ["three"])
         try await store.saveProjects([p1, p2, p3])
         let added = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(added.map(\.id)), ["P1", "P2", "P3"])
+        #expect(Set(added.map(\.id)) == ["P1", "P2", "P3"])
         try await store.markPushed(added)
 
         try await store.saveProjects([p2, p1, p3])
         let moved = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(moved.map(\.id)), ["P1", "P2"])
+        #expect(Set(moved.map(\.id)) == ["P1", "P2"])
         let p2Record = moved.first { $0.id == "P2" }
         if let movedBody = p2Record?.body, case .object(let body) = movedBody,
            case .int(let order)? = body["order"] {
-            XCTAssertEqual(order, 0)
+            #expect(order == 0)
             if let itemValue = body["item"], case .object(let item) = itemValue {
-                XCTAssertEqual(item["name"], .string("P2"))
+                #expect(item["name"] == .string("P2"))
             } else {
-                XCTFail("missing item")
+                Issue.record("missing item")
             }
         } else {
-            XCTFail("missing order body")
+            Issue.record("missing order body")
         }
         try await store.markPushed(moved)
         try await store.saveProjects([p2, p1, p3])
         let value17 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value17)
+        #expect(value17)
         let value18 = try await store.projects().map(\.name)
-        XCTAssertEqual(value18, ["P2", "P1", "P3"])
+        #expect(value18 == ["P2", "P1", "P3"])
 
         var edited = p2
         edited.patterns.append("extra")
         try await store.saveProjects([edited, p1, p3])
         let updates = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(updates.map(\.id), ["P2"])
+        #expect(updates.map(\.id) == ["P2"])
         try await store.markPushed(updates)
 
         try await store.saveProjects([edited, p1])
         let removed = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(removed.map(\.id), ["P3"])
-        XCTAssertEqual(removed.first?.deleted, true)
+        #expect(removed.map(\.id) == ["P3"])
+        #expect(removed.first?.deleted == true)
         let value19 = try await store.projects().map(\.name)
-        XCTAssertEqual(value19, ["P2", "P1"])
+        #expect(value19 == ["P2", "P1"])
     }
 
-    func testSavingAnEditKeepsWhatArrivedMeanwhile() async throws {
+    @Test func testSavingAnEditKeepsWhatArrivedMeanwhile() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let a = TimeCode(code: "A", name: "A"), b = TimeCode(code: "B", name: "B"), c = TimeCode(code: "C", name: "C")
         try await store.saveCodes([a, b])
@@ -372,36 +374,36 @@ final class HoursStoreTests: XCTestCase {
         edited.name = "Mine"
         try await store.saveCodes([edited, b], basedOn: [a, b])
         let merged = try await store.codes()
-        XCTAssertEqual(merged, [edited, c, changedB])
+        #expect(merged == [edited, c, changedB])
 
         // Deleting still deletes, and something deleted elsewhere does not come back.
         try await store.saveCodes([c, changedB], basedOn: merged)
         let afterDelete = try await store.codes()
-        XCTAssertEqual(afterDelete, [c, changedB])
+        #expect(afterDelete == [c, changedB])
         try await store.saveCodes([edited, changedB], basedOn: [edited, c, changedB])
         let final = try await store.codes()
-        XCTAssertEqual(final, [changedB])
+        #expect(final == [changedB])
     }
 
-    func testMergingListsKeepsTheRightOrder() {
+    @Test func testMergingListsKeepsTheRightOrder() {
         // Items are "id" or "id:content"; same ID, different content is an edit.
         func merge(_ edited: String, base: String, current: String) -> String {
             func list(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
             return HoursStore.merge(list(edited), base: list(base), current: list(current)) { String($0.prefix(1)) }
                 .joined(separator: " ")
         }
-        XCTAssertEqual(merge("A B:x", base: "A B", current: "B A"), "B:x A", "an edit keeps the synced order")
-        XCTAssertEqual(merge("A", base: "A B", current: "A B C"), "A C", "a new item stays after what is left")
-        XCTAssertEqual(merge("B A C", base: "A B C", current: "A B D C"), "B D A C", "the user's order wins")
-        XCTAssertEqual(merge("N A B", base: "A B", current: "B A"), "N B A", "a new rule stays on top")
-        XCTAssertEqual(merge("A N B", base: "A B", current: "A C B"), "A N C B")
-        XCTAssertEqual(merge("A:x B", base: "A B", current: "B"), "A:x B", "an edited item survives a deletion")
-        XCTAssertEqual(merge("A B", base: "A B", current: "B"), "B", "a deleted item stays deleted")
-        XCTAssertEqual(merge("A D:mine", base: "A", current: "A D:theirs"), "A D:mine")
-        XCTAssertEqual(merge("", base: "A", current: "A"), "")
+        #expect(merge("A B:x", base: "A B", current: "B A") == "B:x A", "an edit keeps the synced order")
+        #expect(merge("A", base: "A B", current: "A B C") == "A C", "a new item stays after what is left")
+        #expect(merge("B A C", base: "A B C", current: "A B D C") == "B D A C", "the user's order wins")
+        #expect(merge("N A B", base: "A B", current: "B A") == "N B A", "a new rule stays on top")
+        #expect(merge("A N B", base: "A B", current: "A C B") == "A N C B")
+        #expect(merge("A:x B", base: "A B", current: "B") == "A:x B", "an edited item survives a deletion")
+        #expect(merge("A B", base: "A B", current: "B") == "B", "a deleted item stays deleted")
+        #expect(merge("A D:mine", base: "A", current: "A D:theirs") == "A D:mine")
+        #expect(merge("", base: "A", current: "A") == "")
     }
 
-    func testRenamingACodeMovesRulesAndCorrectionsButNotConfirmedDays() async throws {
+    @Test func testRenamingACodeMovesRulesAndCorrectionsButNotConfirmedDays() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         try await TestSetup.seed(store)
         let start = Date(timeIntervalSince1970: 1_798_000_000)
@@ -423,40 +425,40 @@ final class HoursStoreTests: XCTestCase {
         }
         try await store.saveCodes(renamed, basedOn: before, renaming: "ORCH", to: "EPM-1")
         let codes = try await store.codes()
-        XCTAssertEqual(codes, renamed)
+        #expect(codes == renamed)
         let rules = try await store.rules()
-        XCTAssertEqual(rules.first?.assign.map(\.code), ["EPM-1", "PRESALES"])
-        XCTAssertEqual(rules.first?.assign.first?.maxHoursPerDay, 2)
+        #expect(rules.first?.assign.map(\.code) == ["EPM-1", "PRESALES"])
+        #expect(rules.first?.assign.first?.maxHoursPerDay == 2)
         let corrections = try await store.corrections(in: interval)
-        XCTAssertEqual(corrections.map(\.code), ["EPM-1", "ELM"])
-        XCTAssertEqual(corrections.first?.id, mine.id)
+        #expect(corrections.map(\.code) == ["EPM-1", "ELM"])
+        #expect(corrections.first?.id == mine.id)
         let confirmed = try await store.confirmed(day)
-        XCTAssertEqual(confirmed?.allocations.map(\.code), ["ORCH"])
+        #expect(confirmed?.allocations.map(\.code) == ["ORCH"])
     }
 
-    func testApplySkipsAListItemStoredUnderAnotherName() async throws {
+    @Test func testApplySkipsAListItemStoredUnderAnotherName() async throws {
         let source = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Beta")
         try await source.saveCodes([TimeCode(code: "NEW", name: "New")])
         let sent = try await source.pendingRecords(limit: 100)
-        var record = try XCTUnwrap(sent.first { $0.table == "codes" && $0.id == "NEW" })
+        var record = try #require(sent.first { $0.table == "codes" && $0.id == "NEW" })
         record.id = "OTHER"
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         try await TestSetup.seed(store)
         try await store.apply([record])
         let codes = try await store.codes()
-        XCTAssertEqual(codes, TestSetup.codes)
+        #expect(codes == TestSetup.codes)
     }
 
-    func testCodesAndRulesOrderAndChanges() async throws {
+    @Test func testCodesAndRulesOrderAndChanges() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         try await TestSetup.seed(store)
         var codes = try await store.codes()
         codes.reverse()
         try await store.saveCodes(codes)
         let codeRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(codeRecords.map(\.id)), Set(codes.map(\.code)).subtracting(["ELM"]))
+        #expect(Set(codeRecords.map(\.id)) == Set(codes.map(\.code)).subtracting(["ELM"]))
         let value20 = try await store.codes().map(\.code)
-        XCTAssertEqual(value20, codes.map(\.code))
+        #expect(value20 == codes.map(\.code))
         try await store.markPushed(codeRecords)
 
         var rules = try await store.rules()
@@ -464,14 +466,14 @@ final class HoursStoreTests: XCTestCase {
         rules[0] = changed
         try await store.saveRules(rules)
         let ruleRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(ruleRecords.map(\.id), [changed.id.uuidString])
+        #expect(ruleRecords.map(\.id) == [changed.id.uuidString])
         let value21 = try await store.rules().first?.name
-        XCTAssertEqual(value21, "Renamed")
+        #expect(value21 == "Renamed")
     }
 
     // MARK: - Corrections and confirmations
 
-    func testCorrectionsAndConfirmations() async throws {
+    @Test func testCorrectionsAndConfirmations() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
         let c1 = Correction(start: base.addingTimeInterval(60), end: base.addingTimeInterval(120), code: "ORCH")
@@ -480,30 +482,30 @@ final class HoursStoreTests: XCTestCase {
         try await store.save(c2)
         try await store.save(c1)
         let corrections = try await store.corrections(in: interval)
-        XCTAssertEqual(corrections, [c1])
+        #expect(corrections == [c1])
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(pending.map(\.id)), [c1.id.uuidString, c2.id.uuidString])
+        #expect(Set(pending.map(\.id)) == [c1.id.uuidString, c2.id.uuidString])
         try await store.markPushed(pending)
 
         var edited = c1
         edited.code = "ELM"
         try await store.save(edited)
         let value22 = try await store.corrections(in: interval)
-        XCTAssertEqual(value22, [edited])
+        #expect(value22 == [edited])
         let editRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(editRecords.map(\.id), [c1.id.uuidString])
+        #expect(editRecords.map(\.id) == [c1.id.uuidString])
         try await store.markPushed(editRecords)
 
         try await store.deleteCorrection(c1.id)
         let deleteRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(deleteRecords.map(\.id), [c1.id.uuidString])
-        XCTAssertEqual(deleteRecords.first?.deleted, true)
+        #expect(deleteRecords.map(\.id) == [c1.id.uuidString])
+        #expect(deleteRecords.first?.deleted == true)
         let value23 = try await store.corrections(in: interval).isEmpty
-        XCTAssertTrue(value23)
+        #expect(value23)
         try await store.markPushed(deleteRecords)
         try await store.deleteCorrection(c1.id)
         let value24 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value24)
+        #expect(value24)
 
         let day = DayKey("2026-12-22")
         let allocation = Allocation(start: base, end: base.addingTimeInterval(600), project: "ORCH", code: "ORCH",
@@ -513,34 +515,34 @@ final class HoursStoreTests: XCTestCase {
         let confirmedAt = base.addingTimeInterval(3600)
         try await store.confirm(result, at: confirmedAt)
         let confirmed = try await store.confirmed(day)
-        XCTAssertEqual(confirmed?.allocations, [allocation])
-        XCTAssertEqual(confirmed?.confirmedAt, confirmedAt.roundedToMilliseconds())
+        #expect(confirmed?.allocations == [allocation])
+        #expect(confirmed?.confirmedAt == confirmedAt.roundedToMilliseconds())
         let confirmRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(confirmRecords.map(\.id), [day.description])
+        #expect(confirmRecords.map(\.id) == [day.description])
         try await store.markPushed(confirmRecords)
 
         try await store.confirm(result, at: confirmedAt)
         let value25 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value25)
+        #expect(value25)
 
         let laterResult = DayResult(day: day, allocations: [allocation], confirmedAt: nil)
         try await store.confirm(laterResult, at: confirmedAt.addingTimeInterval(60))
         let laterRecords = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(laterRecords.count, 1)
+        #expect(laterRecords.count == 1)
         try await store.markPushed(laterRecords)
         // Even when the supplied date is earlier than the row it replaces, the edit is newer.
         try await store.confirm(DayResult(day: day, allocations: [], confirmedAt: nil), at: base)
         let skewed = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(skewed.count, 1)
-        XCTAssertGreaterThan(skewed[0].updatedAt, laterRecords[0].updatedAt)
+        #expect(skewed.count == 1)
+        #expect(skewed[0].updatedAt > laterRecords[0].updatedAt)
         let value26 = try await store.confirmed(day)?.confirmedAt
-        XCTAssertEqual(value26, base.roundedToMilliseconds())
+        #expect(value26 == base.roundedToMilliseconds())
 
         try await store.unconfirm(day)
         let unconfirmed = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(unconfirmed.first?.deleted, true)
+        #expect(unconfirmed.first?.deleted == true)
         let value27 = try await store.confirmed(day)
-        XCTAssertNil(value27)
+        #expect(value27 == nil)
     }
 
     // MARK: - Sync queue, apply, changes, future data
@@ -555,7 +557,7 @@ final class HoursStoreTests: XCTestCase {
         return .object(["order": .int(Int64(order)), "item": .object(item)])
     }
 
-    func testPendingPagingMarkPushedAndStaleMark() async throws {
+    @Test func testPendingPagingMarkPushedAndStaleMark() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
         try await store.replaceEvidence([
@@ -564,13 +566,13 @@ final class HoursStoreTests: XCTestCase {
             evidence("c", start: base.addingTimeInterval(3)),
         ], kinds: [.commit], in: interval)
         let first = try await store.pendingRecords(limit: 2)
-        XCTAssertEqual(first.count, 2)
+        #expect(first.count == 2)
         try await store.markPushed(first)
         let rest = try await store.pendingRecords(limit: 2)
-        XCTAssertEqual(rest.count, 1)
+        #expect(rest.count == 1)
         try await store.markPushed(rest)
         let value28 = try await store.pendingRecords(limit: 2).isEmpty
-        XCTAssertTrue(value28)
+        #expect(value28)
 
         // A local edit after a record was fetched must not be marked pushed by the old copy.
         let e = evidence("stale", start: base.addingTimeInterval(4))
@@ -580,33 +582,33 @@ final class HoursStoreTests: XCTestCase {
         try await store.replaceEvidence([updated], kinds: [.commit], in: interval)
         try await store.markPushed(old)
         let now = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(now.count, 1)
-        XCTAssertNotEqual(now[0].updatedAt, old[0].updatedAt)
+        #expect(now.count == 1)
+        #expect(now[0].updatedAt != old[0].updatedAt)
         if let bodyValue = now[0].body, case .object(let body) = bodyValue {
-            XCTAssertEqual(body["project"], .string("ELM"))
+            #expect(body["project"] == .string("ELM"))
         } else {
-            XCTFail("missing body")
+            Issue.record("missing body")
         }
         try await store.markPushed(now)
         let value29 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value29)
+        #expect(value29)
     }
 
-    func testApplyConflictsTiesAndDeletes() async throws {
+    @Test func testApplyConflictsTiesAndDeletes() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
         let local = evidence("x", start: base.addingTimeInterval(10), project: "Local")
         try await store.replaceEvidence([local], kinds: [.commit], in: interval)
         let pendingLocal = try await store.pendingRecords(limit: 1)
-        let localRecord = try XCTUnwrap(pendingLocal.first)
+        let localRecord = try #require(pendingLocal.first)
 
         let old = SyncRecord(table: "evidence", id: "x", updatedAt: Date(timeIntervalSince1970: 1_000),
                              machine: "Zeta", body: localRecord.body)
         try await store.apply([old])
         let value30 = try await store.evidence(in: interval).first?.project
-        XCTAssertEqual(value30, "Local")
+        #expect(value30 == "Local")
         let value31 = try await store.pendingRecords(limit: 10).count
-        XCTAssertEqual(value31, 1)
+        #expect(value31 == 1)
 
         var newerBody = localRecord.body
         if let bodyValue = newerBody, case .object(var object) = bodyValue {
@@ -617,12 +619,12 @@ final class HoursStoreTests: XCTestCase {
                                machine: "Zeta", body: newerBody)
         try await store.apply([newer])
         let value32 = try await store.evidence(in: interval).first?.project
-        XCTAssertEqual(value32, "Remote")
+        #expect(value32 == "Remote")
         let value33 = try await store.pendingRecords(limit: 10).isEmpty
-        XCTAssertTrue(value33)
+        #expect(value33)
         try await store.apply([newer])
         let value34 = try await store.evidence(in: interval).first?.project
-        XCTAssertEqual(value34, "Remote")
+        #expect(value34 == "Remote")
 
         // Tie: the larger machine name wins, regardless of arrival order.
         let time = Date(timeIntervalSince1970: 1_800_000_000)
@@ -635,22 +637,22 @@ final class HoursStoreTests: XCTestCase {
         try await s1.apply([alpha, zeta])
         try await s2.apply([zeta, alpha])
         let value35 = try await s1.projects().first { $0.name == "Tie" }?.patterns.first
-        XCTAssertEqual(value35, "Zeta")
+        #expect(value35 == "Zeta")
         let value36 = try await s2.projects().first { $0.name == "Tie" }?.patterns.first
-        XCTAssertEqual(value36, "Zeta")
+        #expect(value36 == "Zeta")
 
         // A winning delete removes the row, and an older live record cannot bring it back.
         let delete = SyncRecord(table: "evidence", id: "x", updatedAt: Date(timeIntervalSince1970: 5_000_000_000),
                                 machine: "Zeta", deleted: true, body: nil)
         try await store.apply([delete])
         let value37 = try await store.evidence(in: interval).isEmpty
-        XCTAssertTrue(value37)
+        #expect(value37)
         try await store.apply([newer])
         let value38 = try await store.evidence(in: interval).isEmpty
-        XCTAssertTrue(value38)
+        #expect(value38)
     }
 
-    func testApplySkipsUnknownAndBadRecordsButKeepsGoodOnes() async throws {
+    @Test func testApplySkipsUnknownAndBadRecordsButKeepsGoodOnes() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let unknown = SyncRecord(table: "future_table", id: "1", updatedAt: Date(timeIntervalSince1970: 2_000),
                                  machine: "Other", body: .object(["x": .int(1)]))
@@ -676,14 +678,14 @@ final class HoursStoreTests: XCTestCase {
         try await store.apply([unknown, badEvidence, good, badCorrection])
 
         let value39 = try await store.projects().contains { $0.name == "Future" && $0.patterns == ["future"] }
-        XCTAssertTrue(value39)
+        #expect(value39)
         let value40 = try await store.corrections(in: DateInterval(start: base, duration: 100)).isEmpty
-        XCTAssertTrue(value40)
+        #expect(value40)
         let value41 = try await store.evidence(in: DateInterval(start: base, duration: 100)).isEmpty
-        XCTAssertTrue(value41)
+        #expect(value41)
     }
 
-    func testChangesStreamsPerObserverAndAfterSync() async throws {
+    @Test func testChangesStreamsPerObserverAndAfterSync() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let one = store.changes
         let two = store.changes
@@ -693,50 +695,50 @@ final class HoursStoreTests: XCTestCase {
         try await store.saveProjects([ProjectDefinition(name: "One", patterns: ["one"])])
         let event1: Void? = await first.next()
         let event2: Void? = await second.next()
-        XCTAssertNotNil(event1)
-        XCTAssertNotNil(event2)
+        #expect(event1 != nil)
+        #expect(event2 != nil)
 
         let remote = SyncRecord(table: "projects", id: "Two", updatedAt: Date(timeIntervalSince1970: 3_000),
                                 machine: "Other", body: projectBody("Two", order: 1))
         try await store.apply([remote])
         let event3: Void? = await first.next()
         let event4: Void? = await second.next()
-        XCTAssertNotNil(event3)
-        XCTAssertNotNil(event4)
+        #expect(event3 != nil)
+        #expect(event4 != nil)
         let value42 = try await store.projects().map(\.name)
-        XCTAssertEqual(value42, ["One", "Two"])
+        #expect(value42 == ["One", "Two"])
     }
 
-    func testSyncStateAndRequeuePersistence() async throws {
+    @Test func testSyncStateAndRequeuePersistence() async throws {
         let url = fileURL()
         let store = try HoursStore(url: url, machine: "Alpha")
         try await TestSetup.seed(store)
         let value43 = try await store.syncState()
-        XCTAssertEqual(value43, SyncState())
+        #expect(value43 == SyncState())
         try await store.setSyncState(SyncState(cursor: 7, store: "store-a"))
         let value44 = try await store.syncState()
-        XCTAssertEqual(value44, SyncState(cursor: 7, store: "store-a"))
+        #expect(value44 == SyncState(cursor: 7, store: "store-a"))
 
         try await store.replaceEvidence([evidence("e", start: base)], kinds: [.commit],
                                         in: DateInterval(start: base, duration: 10))
         try await store.markPushed(try await store.pendingRecords(limit: 100))
         let value45 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(value45)
+        #expect(value45)
 
         try await store.resetForNewStore("store-b")
         let value46 = try await store.syncState()
-        XCTAssertEqual(value46, SyncState(cursor: 0, store: "store-b"))
+        #expect(value46 == SyncState(cursor: 0, store: "store-b"))
         let requeued = try await store.pendingRecords(limit: 1000)
-        XCTAssertTrue(requeued.contains { $0.table == "evidence" && $0.id == "e" })
-        XCTAssertEqual(requeued.filter { $0.table == "evidence" }.map(\.id), ["e"])
-        XCTAssertTrue(requeued.contains { $0.table == "projects" })
+        #expect(requeued.contains { $0.table == "evidence" && $0.id == "e" })
+        #expect(requeued.filter { $0.table == "evidence" }.map(\.id) == ["e"])
+        #expect(requeued.contains { $0.table == "projects" })
 
         let reopened = try HoursStore(url: url, machine: "Alpha")
         let value48 = try await reopened.syncState()
-        XCTAssertEqual(value48, SyncState(cursor: 0, store: "store-b"))
+        #expect(value48 == SyncState(cursor: 0, store: "store-b"))
     }
 
-    func testUnknownTablesAndColumnsAreNotFatal() async throws {
+    @Test func testUnknownTablesAndColumnsAreNotFatal() async throws {
         let url = fileURL()
         let store = try HoursStore(url: url, machine: "Alpha")
         try await TestSetup.seed(store)
@@ -754,14 +756,14 @@ final class HoursStoreTests: XCTestCase {
 
         let reopened = try HoursStore(url: url, machine: "Alpha")
         let value49 = try await reopened.evidence(in: DateInterval(start: base, duration: 10)).map(\.id)
-        XCTAssertEqual(value49, ["e"])
+        #expect(value49 == ["e"])
         let value50 = try await reopened.projects()
-        XCTAssertEqual(value50, TestSetup.projects)
+        #expect(value50 == TestSetup.projects)
         try await reopened.saveProjects([ProjectDefinition(name: "New", patterns: ["new"])])
         let value51 = try await reopened.projects().map(\.name)
-        XCTAssertEqual(value51, ["New"])
-        XCTAssertEqual(rawSQLiteText(url.path, "SELECT x FROM future_table"), "keep")
-        XCTAssertEqual(rawSQLiteText(url.path, "PRAGMA user_version"), "99")
+        #expect(value51 == ["New"])
+        #expect(rawSQLiteText(url.path, "SELECT x FROM future_table") == "keep")
+        #expect(rawSQLiteText(url.path, "PRAGMA user_version") == "99")
     }
 }
 

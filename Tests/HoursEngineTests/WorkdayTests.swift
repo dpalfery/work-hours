@@ -1,8 +1,9 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import HoursEngine
 
-final class WorkdayTests: XCTestCase {
+final class WorkdayTests {
     private func calendar() -> Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -15,7 +16,7 @@ final class WorkdayTests: XCTestCase {
                                                   hour: hour))!
     }
 
-    func testEngineUsesTheWorkdayItIsGiven() {
+    @Test func testEngineUsesTheWorkdayItIsGiven() {
         let cal = calendar()
         let day = DayKey("2026-12-22")
         let start = at("2026-12-22", 17, cal)
@@ -30,18 +31,18 @@ final class WorkdayTests: XCTestCase {
             .result(for: day, evidence: evidence, rules: [], codes: [], corrections: [])
         let reviewFirst = first.allocations.filter { $0.status == .review }
         let ignoredFirst = first.allocations.filter { $0.status == .ignored }
-        XCTAssertEqual(reviewFirst.first?.end, at("2026-12-22", 18, cal))
-        XCTAssertEqual(ignoredFirst.first?.decidedBy, "Outside working hours")
+        #expect(reviewFirst.first?.end == at("2026-12-22", 18, cal))
+        #expect(ignoredFirst.first?.decidedBy == "Outside working hours")
 
         let second = Engine(calendar: cal, workday: eightToEight)
             .result(for: day, evidence: evidence, rules: [], codes: [], corrections: [])
         let reviewSecond = second.allocations.filter { $0.status == .review }
-        XCTAssertEqual(reviewSecond.count, 1)
-        XCTAssertEqual(reviewSecond.first?.end, at("2026-12-22", 19, cal).addingTimeInterval(600))
-        XCTAssertTrue(second.allocations.filter { $0.status == .ignored }.isEmpty)
+        #expect(reviewSecond.count == 1)
+        #expect(reviewSecond.first?.end == at("2026-12-22", 19, cal).addingTimeInterval(600))
+        #expect(second.allocations.filter { $0.status == .ignored }.isEmpty)
     }
 
-    func testWorkdayDaysDecideWhichDaysCount() {
+    @Test func testWorkdayDaysDecideWhichDaysCount() {
         let cal = calendar()
         let day = DayKey("2026-12-22") // Tuesday
         let start = at("2026-12-22", 10, cal)
@@ -52,6 +53,6 @@ final class WorkdayTests: XCTestCase {
         let weekendsOnly = Rule.Window(days: [.sat, .sun], from: "08:00", to: "18:00")
         let result = Engine(calendar: cal, workday: weekendsOnly)
             .result(for: day, evidence: evidence, rules: [], codes: [], corrections: [])
-        XCTAssertTrue(result.allocations.allSatisfy { $0.status == .ignored })
+        #expect(result.allocations.allSatisfy { $0.status == .ignored })
     }
 }

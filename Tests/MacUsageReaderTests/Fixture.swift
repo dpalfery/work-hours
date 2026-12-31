@@ -2,7 +2,7 @@ import AppUsage
 import Foundation
 import HoursCore
 import SQLite3
-import XCTest
+import Testing
 @testable import MacUsageReader
 
 /// A UTC calendar so day boundaries do not depend on the Mac running the tests.
@@ -189,7 +189,7 @@ final class FixtureHome {
     }
 }
 
-class MacUsageTestCase: XCTestCase {
+class MacUsageTestCase {
     private var fixtures: [FixtureHome] = []
 
     func makeFixture() throws -> FixtureHome {
@@ -198,12 +198,10 @@ class MacUsageTestCase: XCTestCase {
         return fixture
     }
 
-    override func tearDown() {
+    deinit {
         for fixture in fixtures {
             try? fixture.setPermissions(0o755, at: fixture.home)
             fixture.cleanup()
         }
-        fixtures = []
-        super.tearDown()
     }
 }

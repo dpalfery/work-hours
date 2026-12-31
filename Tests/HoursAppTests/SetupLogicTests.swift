@@ -1,13 +1,13 @@
 import Foundation
 import HoursCore
 import HoursStore
-import XCTest
+import Testing
 @testable import HoursApp
 
-final class SetupLogicTests: XCTestCase {
+final class SetupLogicTests {
     private let calendar = utcCalendar()
 
-    func testValidationListsEveryProblemInPlainEnglish() {
+    @Test func testValidationListsEveryProblemInPlainEnglish() {
         let id = UUID()
         let setup = SetupFile(
             version: 1,
@@ -44,18 +44,18 @@ final class SetupLogicTests: XCTestCase {
             "No projects selected",
             "Assign rule has no steps",
         ] {
-            XCTAssertTrue(joined.contains(expected), "missing problem: \(expected) in \(joined)")
+            #expect(joined.contains(expected), "missing problem: \(expected) in \(joined)")
         }
-        XCTAssertNil(SetupValidation.problems(in: SetupFile(
+        #expect(SetupValidation.problems(in: SetupFile(
             version: 1,
             projects: [ProjectDefinition(name: "LARK", patterns: ["lark"])],
             codes: [TimeCode(code: "LARK", name: "Lark Insurance")],
             rules: [Rule(name: "Lark rule", match: .init(projects: ["LARK"]), assign: [.init(code: "LARK")])]
-        )).first)
+        )).first == nil)
     }
 
     @MainActor
-    func testNothingIsSavedWhenThereIsAProblem() async throws {
+    @Test func testNothingIsSavedWhenThereIsAProblem() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let rig = try await TestRig(readers: [], now: now, seedStore: false, confirmedMe: false)
         defer { rig.cleanup() }
@@ -66,22 +66,22 @@ final class SetupLogicTests: XCTestCase {
         )
         do {
             _ = try await rig.model.importSetup(setup)
-            XCTFail("an invalid setup must not import")
+            Issue.record("an invalid setup must not import")
         } catch let error as SetupImportError {
-            XCTAssertTrue(error.problems.contains { $0.contains("is not valid") })
+            #expect(error.problems.contains { $0.contains("is not valid") })
         }
         let projects = try await rig.store.projects()
         let codes = try await rig.store.codes()
         let rules = try await rig.store.rules()
         let pending = try await rig.store.pendingRecords(limit: 100)
-        XCTAssertTrue(projects.isEmpty)
-        XCTAssertTrue(codes.isEmpty)
-        XCTAssertTrue(rules.isEmpty)
-        XCTAssertTrue(pending.isEmpty)
+        #expect(projects.isEmpty)
+        #expect(codes.isEmpty)
+        #expect(rules.isEmpty)
+        #expect(pending.isEmpty)
     }
 
     @MainActor
-    func testImportCountsPartialFileAndImportingTwice() async throws {
+    @Test func testImportCountsPartialFileAndImportingTwice() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let rig = try await TestRig(readers: [], now: now, seedStore: false, confirmedMe: false)
         defer { rig.cleanup() }
@@ -94,35 +94,35 @@ final class SetupLogicTests: XCTestCase {
             rules: [rule]
         )
         let before = try await rig.model.setupImportCounts(for: setup)
-        XCTAssertEqual(before, SetupImportCounts(projectsAdded: 1, codesAdded: 1, rulesAdded: 1))
+        #expect(before == SetupImportCounts(projectsAdded: 1, codesAdded: 1, rulesAdded: 1))
         let result = try await rig.model.importSetup(setup)
         await rig.model.waitForFollowUp()
-        XCTAssertEqual(result, before)
-        XCTAssertTrue(rig.model.meWasSet)
-        XCTAssertEqual(rig.model.projects, setup.projects)
-        XCTAssertEqual(rig.model.codes, setup.codes)
-        XCTAssertEqual(rig.model.rules, setup.rules)
+        #expect(result == before)
+        #expect(rig.model.meWasSet)
+        #expect(rig.model.projects == setup.projects)
+        #expect(rig.model.codes == setup.codes)
+        #expect(rig.model.rules == setup.rules)
 
         let pending = try await rig.store.pendingRecords(limit: 100)
-        XCTAssertEqual(Set(pending.map(\.table)), ["projects", "codes", "rules"])
+        #expect(Set(pending.map(\.table)) == ["projects", "codes", "rules"])
          let secondCounts = try await rig.model.setupImportCounts(for: setup)
-        XCTAssertEqual(secondCounts, SetupImportCounts())
+        #expect(secondCounts == SetupImportCounts())
         _ = try await rig.model.importSetup(setup)
         let pendingAfter = try await rig.store.pendingRecords(limit: 100)
-        XCTAssertEqual(pendingAfter, pending, "a second import changes nothing")
+        #expect(pendingAfter == pending, "a second import changes nothing")
 
         // Missing lists leave what is stored alone.
         let partial = SetupFile(version: 1, projects: [ProjectDefinition(name: "New", patterns: ["new"])])
         let partialCounts = try await rig.model.importSetup(partial)
         await rig.model.waitForFollowUp()
-        XCTAssertEqual(partialCounts, SetupImportCounts(projectsAdded: 1))
-        XCTAssertEqual(rig.model.codes, setup.codes)
-        XCTAssertEqual(rig.model.rules, setup.rules)
-        XCTAssertEqual(rig.model.projects.map(\.name), ["LARK", "New"])
+        #expect(partialCounts == SetupImportCounts(projectsAdded: 1))
+        #expect(rig.model.codes == setup.codes)
+        #expect(rig.model.rules == setup.rules)
+        #expect(rig.model.projects.map(\.name) == ["LARK", "New"])
     }
 
     @MainActor
-    func testExportThenImportIntoEmptyStoreGivesTheSameSetup() async throws {
+    @Test func testExportThenImportIntoEmptyStoreGivesTheSameSetup() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let first = try await TestRig(readers: [], now: now, seedStore: false, confirmedMe: false,
                                       identitySuggestion: { ["rivera"] })
@@ -137,9 +137,9 @@ final class SetupLogicTests: XCTestCase {
         )
         _ = try await first.model.importSetup(setup)
         let exported = try await first.model.exportSetup()
-        XCTAssertEqual(exported.projects, setup.projects)
-        XCTAssertEqual(exported.codes, setup.codes)
-        XCTAssertEqual(exported.rules, setup.rules)
+        #expect(exported.projects == setup.projects)
+        #expect(exported.codes == setup.codes)
+        #expect(exported.rules == setup.rules)
 
         let second = try await TestRig(readers: [], now: now, seedStore: false, confirmedMe: false,
                                        identitySuggestion: { ["other"] })
@@ -147,132 +147,130 @@ final class SetupLogicTests: XCTestCase {
         _ = try await second.model.importSetup(exported)
         await second.model.waitForFollowUp()
         let exportedAgain = try await second.model.exportSetup()
-        XCTAssertEqual(exportedAgain, exported)
+        #expect(exportedAgain == exported)
     }
 
     @MainActor
-    func testMeSuggestionIsNotSavedWithoutTheUser() async throws {
+    @Test func testMeSuggestionIsNotSavedWithoutTheUser() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let rig = try await TestRig(readers: [], now: now, seedStore: false, confirmedMe: false,
                                     identitySuggestion: { ["Sam Rivera", "sam@example.com"] })
         defer { rig.cleanup() }
-        XCTAssertEqual(rig.model.me, ["Sam Rivera", "sam@example.com"])
-        XCTAssertFalse(rig.model.meWasSet)
-        XCTAssertNil(rig.defaults.object(forKey: AppSettings.meKey))
-        XCTAssertFalse(rig.model.setupStepIsDone)
+        #expect(rig.model.me == ["Sam Rivera", "sam@example.com"])
+        #expect(!(rig.model.meWasSet))
+        #expect(rig.defaults.object(forKey: AppSettings.meKey) == nil)
+        #expect(!(rig.model.setupStepIsDone))
 
         rig.model.confirmMe(["sam@example.com"])
-        XCTAssertTrue(rig.model.meWasSet)
-        XCTAssertEqual(rig.defaults.stringArray(forKey: AppSettings.meKey), ["sam@example.com"])
-        XCTAssertFalse(rig.model.setupStepIsDone)
+        #expect(rig.model.meWasSet)
+        #expect(rig.defaults.stringArray(forKey: AppSettings.meKey) == ["sam@example.com"])
+        #expect(!(rig.model.setupStepIsDone))
         rig.model.markStartEmpty()
-        XCTAssertTrue(rig.model.setupStepIsDone)
+        #expect(rig.model.setupStepIsDone)
 
         rig.model.confirmMe([])
-        XCTAssertEqual(rig.defaults.stringArray(forKey: AppSettings.meKey), [])
-        XCTAssertTrue(rig.model.meWasSet)
+        #expect(rig.defaults.stringArray(forKey: AppSettings.meKey) == [])
+        #expect(rig.model.meWasSet)
     }
 
-    func testSetupStepLogic() {
+    @Test func testSetupStepLogic() {
         let empty = SetupStepLogic.state(hasCodes: false, startedEmpty: false, meConfirmed: false)
-        XCTAssertFalse(empty.isDone)
-        XCTAssertFalse(empty.projectsAndCodesDone)
+        #expect(!(empty.isDone))
+        #expect(!(empty.projectsAndCodesDone))
         let noMe = SetupStepLogic.state(hasCodes: true, startedEmpty: false, meConfirmed: false)
-        XCTAssertTrue(noMe.projectsAndCodesDone)
-        XCTAssertFalse(noMe.isDone)
-        XCTAssertFalse(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: true, state: noMe))
+        #expect(noMe.projectsAndCodesDone)
+        #expect(!(noMe.isDone))
+        #expect(!(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: true, state: noMe)))
         let done = SetupStepLogic.state(hasCodes: true, startedEmpty: false, meConfirmed: true)
-        XCTAssertTrue(SetupStepLogic.isDone(hasCodes: true, startedEmpty: false, meConfirmed: true))
-        XCTAssertTrue(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: true, state: done))
-        XCTAssertFalse(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: false, state: done))
+        #expect(SetupStepLogic.isDone(hasCodes: true, startedEmpty: false, meConfirmed: true))
+        #expect(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: true, state: done))
+        #expect(!(SetupStepLogic.shouldCloseByItself(fullDiskAccessGranted: false, state: done)))
         let emptyDone = SetupStepLogic.state(hasCodes: false, startedEmpty: true, meConfirmed: true)
-        XCTAssertTrue(emptyDone.isDone)
-        XCTAssertFalse(SetupStepLogic.isDone(hasCodes: false, startedEmpty: false, meConfirmed: true))
+        #expect(emptyDone.isDone)
+        #expect(!(SetupStepLogic.isDone(hasCodes: false, startedEmpty: false, meConfirmed: true)))
     }
 
-    func testPlainWordsBecomePatternsAndBack() {
+    @Test func testPlainWordsBecomePatternsAndBack() {
         let elmPattern = ProjectSettings.plainPattern(for: "elm")
-        XCTAssertNotNil(elmPattern)
+        #expect(elmPattern != nil)
         let elm = ProjectMatcher([ProjectDefinition(name: "Elm", patterns: [elmPattern ?? ""])])
-        XCTAssertEqual(elm.project(in: "elm"), "Elm")
-        XCTAssertEqual(elm.project(in: "elm_api"), "Elm")
-        XCTAssertEqual(elm.project(in: "/ELM/"), "Elm")
-        XCTAssertNil(elm.project(in: "helmet"))
-        XCTAssertNil(elm.project(in: "elm2"))
+        #expect(elm.project(in: "elm") == "Elm")
+        #expect(elm.project(in: "elm_api") == "Elm")
+        #expect(elm.project(in: "/ELM/") == "Elm")
+        #expect(elm.project(in: "helmet") == nil)
+        #expect(elm.project(in: "elm2") == nil)
 
         let phrasePattern = ProjectSettings.plainPattern(for: "lark insurance")
-        XCTAssertNotNil(phrasePattern)
+        #expect(phrasePattern != nil)
         let lark = ProjectMatcher([ProjectDefinition(name: "Lark", patterns: [phrasePattern ?? ""])])
         for text in ["Lark Insurance", "lark-insurance", "lark_insurance", "larkinsurance", "LARK INSURANCE"] {
-            XCTAssertEqual(lark.project(in: text), "Lark", text)
+            #expect(lark.project(in: text) == "Lark")
         }
-        XCTAssertNil(lark.project(in: "lark insurances"))
+        #expect(lark.project(in: "lark insurances") == nil)
 
-        XCTAssertEqual(ProjectSettings.plainWord(from: elmPattern ?? ""), "elm")
-        XCTAssertEqual(ProjectSettings.plainWord(from: phrasePattern ?? ""), "lark insurance")
-        XCTAssertNil(ProjectSettings.plainWord(from: #"\blark\b"#))
-        XCTAssertNil(ProjectSettings.plainWord(from: "paper-?boat"))
+        #expect(ProjectSettings.plainWord(from: elmPattern ?? "") == "elm")
+        #expect(ProjectSettings.plainWord(from: phrasePattern ?? "") == "lark insurance")
+        #expect(ProjectSettings.plainWord(from: #"\blark\b"#) == nil)
+        #expect(ProjectSettings.plainWord(from: "paper-?boat") == nil)
 
         let patterns = ProjectSettings.patterns(fromPlainText: "Lark Insurance\n\n  Elm  \nLark Insurance\n")
-        XCTAssertEqual(patterns.count, 2)
-        XCTAssertEqual(ProjectSettings.plainWords(from: patterns), ["Lark Insurance", "Elm"])
+        #expect(patterns.count == 2)
+        #expect(ProjectSettings.plainWords(from: patterns) == ["Lark Insurance", "Elm"])
     }
 
-    func testAddingClientWithExistingNewCodeOrReview() {
+    @Test func testAddingClientWithExistingNewCodeOrReview() {
         let baseProjects = [ProjectDefinition(name: "ORCH", patterns: ["orch"])]
         let baseCodes = [TimeCode(code: "ORCH", name: "Orchard Health", projects: ["ORCH"])]
 
         let existing = ProjectSettings.addingClient(name: "Elm", words: ["elm", "elm airport"],
                                                     bookTo: .existingCode("ORCH"),
                                                     projects: baseProjects, codes: baseCodes)
-        XCTAssertEqual(existing.projects.last?.name, "Elm")
-        XCTAssertEqual(existing.projects.last?.patterns,
-                       [ProjectSettings.plainPattern(for: "elm") ?? "",
+        #expect(existing.projects.last?.name == "Elm")
+        #expect(existing.projects.last?.patterns == [ProjectSettings.plainPattern(for: "elm") ?? "",
                         ProjectSettings.plainPattern(for: "elm airport") ?? ""])
-        XCTAssertEqual(existing.codes.first?.projects, ["ORCH", "Elm"])
+        #expect(existing.codes.first?.projects == ["ORCH", "Elm"])
 
         let created = ProjectSettings.addingClient(name: "Elm", words: ["elm"],
                                                    bookTo: .newCode(code: "ELM", name: "Elm Airport"),
                                                    projects: baseProjects, codes: baseCodes)
-        XCTAssertEqual(created.codes.last, TimeCode(code: "ELM", name: "Elm Airport", details: "",
+        #expect(created.codes.last == TimeCode(code: "ELM", name: "Elm Airport", details: "",
                                                     projects: ["Elm"], active: true))
 
         let review = ProjectSettings.addingClient(name: "Elm", words: ["elm"],
                                                   bookTo: .decideInReview,
                                                   projects: baseProjects, codes: baseCodes)
-        XCTAssertEqual(review.codes, baseCodes)
-        XCTAssertEqual(review.projects.last?.name, "Elm")
+        #expect(review.codes == baseCodes)
+        #expect(review.projects.last?.name == "Elm")
 
         let advanced = ProjectSettings.addingClient(name: "Elm", words: ["elm"],
                                                     bookTo: .decideInReview,
                                                     projects: [], codes: [],
                                                     advancedPatterns: ["elm-[0-9]+"])
-        XCTAssertEqual(advanced.projects.first?.patterns.last, "elm-[0-9]+")
+        #expect(advanced.projects.first?.patterns.last == "elm-[0-9]+")
     }
 
-    func testProjectRenamesAreFoundByPlace() {
+    @Test func testProjectRenamesAreFoundByPlace() {
         func projects(_ names: String...) -> [ProjectDefinition] { names.map { ProjectDefinition(name: $0, patterns: []) } }
-        XCTAssertEqual(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("A", "B")), [:])
-        XCTAssertEqual(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("C", "D")), ["A": "C", "B": "D"])
-        XCTAssertEqual(ProjectSettings.projectRenames(from: projects("A"), to: projects("C", "New")), ["A": "C"])
-        XCTAssertEqual(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("B", "A")), ["A": "B", "B": "A"],
-                       "nothing moves projects, so changed places are changed names")
-        XCTAssertEqual(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("B")), [:])
+        #expect(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("A", "B")) == [:])
+        #expect(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("C", "D")) == ["A": "C", "B": "D"])
+        #expect(ProjectSettings.projectRenames(from: projects("A"), to: projects("C", "New")) == ["A": "C"])
+        #expect(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("B", "A")) == ["A": "B", "B": "A"], "nothing moves projects, so changed places are changed names")
+        #expect(ProjectSettings.projectRenames(from: projects("A", "B"), to: projects("B")) == [:])
     }
 
     @MainActor
-    func testASuggestedNameIsNotExportedAsConfirmed() async throws {
+    @Test func testASuggestedNameIsNotExportedAsConfirmed() async throws {
         let rig = try await TestRig(now: utcDate(2026, 12, 22, 12, 0, calendar: calendar), confirmedMe: false)
         defer { rig.cleanup() }
         let before = try await rig.model.exportSetup()
-        XCTAssertNil(before.me)
+        #expect(before.me == nil)
         rig.model.confirmMe(["Rivera"])
         let after = try await rig.model.exportSetup()
-        XCTAssertEqual(after.me?.count, 1)
+        #expect(after.me?.count == 1)
     }
 
     @MainActor
-    func testNothingIsReadUntilSetupIsDoneAndANewNameReadsAgain() async throws {
+    @Test func testNothingIsReadUntilSetupIsDoneAndANewNameReadsAgain() async throws {
         let reader = FakeReader(name: "Git") { _, _ in ReaderResult(evidence: [], note: "") }
         let rig = try await TestRig(readers: [ReaderSpec(reader: reader, kinds: [.commit])],
                                     now: utcDate(2026, 12, 22, 12, 0, calendar: calendar),
@@ -282,23 +280,23 @@ final class SetupLogicTests: XCTestCase {
         try await rig.model.importSetup(SetupFile(me: ["Rivera"], projects: TestSetup.projects, codes: TestSetup.codes))
         await rig.model.waitForFollowUp()
         let ran = await rig.model.runNow()
-        XCTAssertFalse(ran)
-        XCTAssertEqual(reader.callCount, 0)
+        #expect(!(ran))
+        #expect(reader.callCount == 0)
 
         rig.model.markSetupComplete()
         await rig.model.tick()
         let before = reader.callCount
-        XCTAssertGreaterThan(before, 0)
+        #expect(before > 0)
         rig.model.confirmMe(["Rivera"])
         await rig.model.waitForFollowUp()
-        XCTAssertEqual(reader.callCount, before, "the same name changes nothing")
+        #expect(reader.callCount == before, "the same name changes nothing")
         rig.model.confirmMe(["Rivera", "sam@example.com"])
         await rig.model.waitForFollowUp()
-        XCTAssertGreaterThan(reader.callCount, before)
+        #expect(reader.callCount > before)
     }
 
     @MainActor
-    func testNewClientWithNewCodeBooksHoursWithoutRestart() async throws {
+    @Test func testNewClientWithNewCodeBooksHoursWithoutRestart() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let event = utcDate(2026, 12, 22, 10, 0, calendar: calendar)
         let reader = FakeReader(name: "Git") { _, context in
@@ -322,13 +320,13 @@ final class SetupLogicTests: XCTestCase {
         try await rig.model.saveProjects(updated.projects, codes: updated.codes,
                                          basedOn: rig.model.projects, basedOnCodes: rig.model.codes)
         await rig.model.waitForFollowUp()
-        XCTAssertEqual(rig.model.codes.map(\.code), ["NEWC"])
-        XCTAssertGreaterThan(rig.model.result(for: day)?.totals["NEWC"] ?? 0, 0)
-        XCTAssertEqual(rig.model.result(for: day)?.allocations.first?.code, "NEWC")
+        #expect(rig.model.codes.map(\.code) == ["NEWC"])
+        #expect(rig.model.result(for: day)?.totals["NEWC"] ?? 0 > 0)
+        #expect(rig.model.result(for: day)?.allocations.first?.code == "NEWC")
     }
 
     @MainActor
-    func testRenamingProjectMovesRulesAndCodesThroughTheModel() async throws {
+    @Test func testRenamingProjectMovesRulesAndCodesThroughTheModel() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: calendar)
         let rig = try await TestRig(readers: [], now: now)
         defer { rig.cleanup() }
@@ -339,16 +337,16 @@ final class SetupLogicTests: XCTestCase {
         let beforeRename = try await rig.store.pendingRecords(limit: 500)
         try await rig.store.markPushed(beforeRename)
         var projects = rig.model.projects
-        let index = try XCTUnwrap(projects.firstIndex { $0.name == "ORCH" })
+        let index = try #require(projects.firstIndex { $0.name == "ORCH" })
         projects[index].name = "HEALTH"
         try await rig.model.saveProjects(projects, basedOn: rig.model.projects,
                                          renaming: ["ORCH": "HEALTH"])
         await rig.model.waitForFollowUp()
-        XCTAssertEqual(rig.model.rules.first?.match.projects, ["HEALTH"])
-        XCTAssertEqual(rig.model.codes.first { $0.code == "ORCH" }?.projects, ["HEALTH"])
+        #expect(rig.model.rules.first?.match.projects == ["HEALTH"])
+        #expect(rig.model.codes.first { $0.code == "ORCH" }?.projects == ["HEALTH"])
         let pending = try await rig.store.pendingRecords(limit: 500)
-        XCTAssertTrue(pending.contains { $0.table == "rules" })
-        XCTAssertTrue(pending.contains { $0.table == "codes" })
-        XCTAssertTrue(pending.contains { $0.table == "projects" && $0.id == "HEALTH" })
+        #expect(pending.contains { $0.table == "rules" })
+        #expect(pending.contains { $0.table == "codes" })
+        #expect(pending.contains { $0.table == "projects" && $0.id == "HEALTH" })
     }
 }

@@ -2,18 +2,20 @@ import Foundation
 import HoursApp
 import HoursCore
 import HoursStore
-import XCTest
+import Testing
 
-final class SetupCommandTests: XCTestCase {
+final class SetupCommandTests {
     private var home: URL!
 
-    override func setUpWithError() throws {
+    init() throws {
+
         home = FileManager.default.temporaryDirectory
             .appendingPathComponent("SetupCommands-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let home { try? FileManager.default.removeItem(at: home) }
     }
 
@@ -38,7 +40,7 @@ final class SetupCommandTests: XCTestCase {
         return c
     }
 
-    func testCheckPrintsProblemsWarningsAndExitsNonZeroOnlyForProblems() throws {
+    @Test func testCheckPrintsProblemsWarningsAndExitsNonZeroOnlyForProblems() throws {
         let notes = home.appending(path: "Notes")
         try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
         let good = SetupFile(
@@ -52,8 +54,8 @@ final class SetupCommandTests: XCTestCase {
         )
         let goodURL = try writeSetup(good, name: "good.json")
         let validResult = SetupCommandLogic.check(file: goodURL, home: home)
-        XCTAssertEqual(validResult.exitCode, 0)
-        XCTAssertFalse(validResult.text.contains("does not exist"))
+        #expect(validResult.exitCode == 0)
+        #expect(!(validResult.text.contains("does not exist")))
 
         let missingFolder = SetupFile(
             version: 1,
@@ -61,8 +63,8 @@ final class SetupCommandTests: XCTestCase {
         )
         let missingURL = try writeSetup(missingFolder, name: "warning.json")
         let warningResult = SetupCommandLogic.check(file: missingURL, home: home)
-        XCTAssertEqual(warningResult.exitCode, 0)
-        XCTAssertTrue(warningResult.text.contains("warning: The folder for Docs does not exist on this Mac."))
+        #expect(warningResult.exitCode == 0)
+        #expect(warningResult.text.contains("warning: The folder for Docs does not exist on this Mac."))
 
         let bad = SetupFile(
             version: 1,
@@ -75,15 +77,15 @@ final class SetupCommandTests: XCTestCase {
         )
         let badURL = try writeSetup(bad, name: "bad.json")
         let badResult = SetupCommandLogic.check(file: badURL, home: home)
-        XCTAssertNotEqual(badResult.exitCode, 0)
-        XCTAssertTrue(badResult.text.contains("Unknown reader turned off: Nobody"))
-        XCTAssertTrue(badResult.text.contains(".."))
-        XCTAssertTrue(badResult.text.contains("Bad working hours from time"))
-        XCTAssertTrue(badResult.text.contains("Bad working hours to time"))
-        XCTAssertTrue(badResult.text.contains("empty heading"))
+        #expect(badResult.exitCode != 0)
+        #expect(badResult.text.contains("Unknown reader turned off: Nobody"))
+        #expect(badResult.text.contains(".."))
+        #expect(badResult.text.contains("Bad working hours from time"))
+        #expect(badResult.text.contains("Bad working hours to time"))
+        #expect(badResult.text.contains("empty heading"))
     }
 
-    func testTryRunsAgainstFixtureHomeAndHidesNoteTextAndSavesNothing() throws {
+    @Test func testTryRunsAgainstFixtureHomeAndHidesNoteTextAndSavesNothing() throws {
         let secretTitle = "Bluebird very secret title"
         let secretBody = "private transcript words 12345"
         try write("Library/CloudStorage/OneDrive-Contoso/Notes/LARK/calls/one.md", """
@@ -118,24 +120,24 @@ final class SetupCommandTests: XCTestCase {
             )
         )
         let setupURL = try writeSetup(setup)
-        let now = try XCTUnwrap(calendar().date(from: DateComponents(year: 2026, month: 12, day: 22,
+        let now = try #require(calendar().date(from: DateComponents(year: 2026, month: 12, day: 22,
                                                                      hour: 23)))
         let result = SetupCommandLogic.tryRun(file: setupURL, days: 3, home: home, now: now,
                                               timeZone: TimeZone(secondsFromGMT: 0)!, machine: "TestMac")
-        XCTAssertEqual(result.exitCode, 0)
+        #expect(result.exitCode == 0)
         let text = result.text
-        XCTAssertTrue(text.contains("Calls:"))
-        XCTAssertTrue(text.contains("LARK"))
-        XCTAssertTrue(text.contains("PlainFolder"))
-        XCTAssertFalse(text.contains(secretTitle))
-        XCTAssertFalse(text.contains(secretBody))
-        XCTAssertFalse(text.contains("Another hidden title"))
-        XCTAssertFalse(text.contains("Alice"))
-        XCTAssertFalse(text.contains("Example"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: AppPaths.storeURL(home: home).path))
+        #expect(text.contains("Calls:"))
+        #expect(text.contains("LARK"))
+        #expect(text.contains("PlainFolder"))
+        #expect(!(text.contains(secretTitle)))
+        #expect(!(text.contains(secretBody)))
+        #expect(!(text.contains("Another hidden title")))
+        #expect(!(text.contains("Alice")))
+        #expect(!(text.contains("Example")))
+        #expect(!(FileManager.default.fileExists(atPath: AppPaths.storeURL(home: home).path)))
     }
 
-    func testScanFindsLikelySourcesAndPrintsNamesAndCountsOnly() throws {
+    @Test func testScanFindsLikelySourcesAndPrintsNamesAndCountsOnly() throws {
         try FileManager.default.createDirectory(at: home.appending(path: "git/demo/.git"),
                                                 withIntermediateDirectories: true)
         try write("Notes/Journal/2026-12-03-journal.md", "private note text ABOUT SECRETS")
@@ -144,36 +146,36 @@ final class SetupCommandTests: XCTestCase {
                                                 withIntermediateDirectories: true)
 
         let result = SetupCommandLogic.scan(home: home)
-        XCTAssertEqual(result.exitCode, 0)
+        #expect(result.exitCode == 0)
         let text = result.text
-        XCTAssertTrue(text.contains("Code folder: git (1 repositories)"))
-        XCTAssertTrue(text.contains("Sync folder: ~/Library/CloudStorage/OneDrive-Contoso"))
-        XCTAssertTrue(text.contains("Notes folder: ~/Notes/Journal (1 dated files)"))
-        XCTAssertTrue(text.contains("Notes folder: ~/Library/CloudStorage/OneDrive-Contoso/Notes/Journal (1 dated files)"))
-        XCTAssertFalse(text.contains("ABOUT SECRETS"))
-        XCTAssertFalse(text.contains("secret too"))
+        #expect(text.contains("Code folder: git (1 repositories)"))
+        #expect(text.contains("Sync folder: ~/Library/CloudStorage/OneDrive-Contoso"))
+        #expect(text.contains("Notes folder: ~/Notes/Journal (1 dated files)"))
+        #expect(text.contains("Notes folder: ~/Library/CloudStorage/OneDrive-Contoso/Notes/Journal (1 dated files)"))
+        #expect(!(text.contains("ABOUT SECRETS")))
+        #expect(!(text.contains("secret too")))
     }
 
-    func testScanLeavesOutLinksRepositoriesAndOtherDatedFiles() throws {
+    @Test func testScanLeavesOutLinksRepositoriesAndOtherDatedFiles() throws {
         try write("Notes/2026-12-03.md", "x")
         try write("Notes/2026-12-03.png", "x")
         try write("Work/tool/2026-12-03.md", "x")
         try write("Work/tool/.git/HEAD", "x")
         try FileManager.default.createSymbolicLink(at: home.appending(path: "Linked"),
                                                    withDestinationURL: home.appending(path: "Notes"))
-        XCTAssertEqual(SetupCommandLogic.scan(home: home).lines, ["Notes folder: ~/Notes (1 dated files)"])
+        #expect(SetupCommandLogic.scan(home: home).lines == ["Notes folder: ~/Notes (1 dated files)"])
 
         let linked = SetupFile(version: 1, sources: SourcesConfig(
             documents: [DocumentSource(name: "Documents", path: "~/Linked")]))
         let result = try SetupCommandLogic.check(file: writeSetup(linked), home: home)
-        XCTAssertEqual(result.exitCode, 0)
-        XCTAssertTrue(result.text.contains("is a link to another folder"), result.text)
+        #expect(result.exitCode == 0)
+        #expect(result.text.contains("is a link to another folder"))
     }
 
     /// Runs the real command, because the logic tests cannot see how its arguments are read.
-    func testTheCommandLineReachesEachSetupCommand() throws {
+    @Test func testTheCommandLineReachesEachSetupCommand() throws {
         let tool = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appending(path: "hoursctl")
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: tool.path), "hoursctl is not built")
+        guard FileManager.default.isExecutableFile(atPath: tool.path) else { try Test.cancel("hoursctl is not built") }
         let file = try writeSetup(SetupFile(version: 1, projects: [ProjectDefinition(name: "LARK", patterns: ["lark"])]))
         func run(_ arguments: String...) throws -> (text: String, code: Int32) {
             let process = Process()
@@ -187,15 +189,15 @@ final class SetupCommandTests: XCTestCase {
             return (String(decoding: data, as: UTF8.self), process.terminationStatus)
         }
         let check = try run("setup", "check", file.path)
-        XCTAssertEqual(check.text, "No problems.\n")
-        XCTAssertEqual(check.code, 0)
-        XCTAssertTrue(try run("setup", "try", file.path, "2").text.contains("Hours by code and project"))
-        XCTAssertEqual(try run("setup", "scan").text, "No likely sources found.\n")
-        XCTAssertEqual(try run("setup", "export").code, 1)
-        XCTAssertEqual(try run("setup").code, 2)
+        #expect(check.text == "No problems.\n")
+        #expect(check.code == 0)
+        #expect(try run("setup", "try", file.path, "2").text.contains("Hours by code and project"))
+        #expect(try run("setup", "scan").text == "No likely sources found.\n")
+        #expect(try run("setup", "export").code == 1)
+        #expect(try run("setup").code == 2)
     }
 
-    func testExportReadsTheRunningStoreReadOnly() async throws {
+    @Test func testExportReadsTheRunningStoreReadOnly() async throws {
         let storeURL = AppPaths.storeURL(home: home)
         let store = try HoursStore(url: storeURL, machine: "TestMac")
         let rule = Rule(id: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!,
@@ -219,21 +221,21 @@ final class SetupCommandTests: XCTestCase {
         ))
         // The writable store is still open, as the running app's store would be.
         let result = await SetupCommandLogic.export(home: home, me: ["rivera"])
-        XCTAssertEqual(result.exitCode, 0)
+        #expect(result.exitCode == 0)
         let decoded = try SetupFile.decode(Data(result.text.utf8))
-        XCTAssertEqual(decoded.me, ["rivera"])
-        XCTAssertEqual(decoded.projects, [ProjectDefinition(name: "LARK", patterns: ["lark"])])
-        XCTAssertEqual(decoded.codes?.map(\.code), ["LARK"])
-        XCTAssertEqual(decoded.rules, [rule])
-        XCTAssertEqual(decoded.sources?.workday, Workday(days: [.mon, .tue], from: "09:00", to: "17:00"))
-        XCTAssertEqual(decoded.sources?.offList, ["Copilot"])
-        XCTAssertEqual(decoded.sources?.codeFolderList, ["~/code"])
-        XCTAssertEqual(decoded.sources?.transcriptList.map(\.name), ["Calls"])
-        XCTAssertEqual(decoded.sources?.documentList.map(\.name), ["Docs"])
+        #expect(decoded.me == ["rivera"])
+        #expect(decoded.projects == [ProjectDefinition(name: "LARK", patterns: ["lark"])])
+        #expect(decoded.codes?.map(\.code) == ["LARK"])
+        #expect(decoded.rules == [rule])
+        #expect(decoded.sources?.workday == Workday(days: [.mon, .tue], from: "09:00", to: "17:00"))
+        #expect(decoded.sources?.offList == ["Copilot"])
+        #expect(decoded.sources?.codeFolderList == ["~/code"])
+        #expect(decoded.sources?.transcriptList.map(\.name) == ["Calls"])
+        #expect(decoded.sources?.documentList.map(\.name) == ["Docs"])
 
         let missingHome = home.appending(path: "empty-home")
         try FileManager.default.createDirectory(at: missingHome, withIntermediateDirectories: true)
         let missing = await SetupCommandLogic.export(home: missingHome)
-        XCTAssertNotEqual(missing.exitCode, 0)
+        #expect(missing.exitCode != 0)
     }
 }

@@ -30,6 +30,7 @@ private struct ReviewScreenView: View {
     let environment: AppEnvironment
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var controller: ReviewScreenModel
     @State private var showExport = false
     @State private var newCode = ""
@@ -411,7 +412,7 @@ private struct ReviewScreenView: View {
                 Button("Always do this for \(project)") {
                     environment.pendingRule = PendingRule(form: suggestion)
                     environment.requestedSettingsTab = .rules
-                    openWindow(id: "settings")
+                    openSettings()
                     NSApplication.shared.activate()
                 }
                 .disabled(controller.busy)

@@ -1,10 +1,10 @@
 import Foundation
 import HoursCore
-import XCTest
+import Testing
 @testable import HoursStore
 
-final class SetupImportTests: XCTestCase {
-    func testImportAddsReplacesOrdersAndNeverDeletes() async throws {
+final class SetupImportTests {
+    @Test func testImportAddsReplacesOrdersAndNeverDeletes() async throws {
         let store = try HoursStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("SetupImport-\(UUID().uuidString).db"), machine: "Alpha")
         try await TestSetup.seed(store)
@@ -29,26 +29,25 @@ final class SetupImportTests: XCTestCase {
         try await store.importSetup(setup)
 
         let projects = try await store.projects()
-        XCTAssertEqual(projects.first { $0.name == "ORCH" }?.patterns, ["changed"])
-        XCTAssertEqual(projects.last?.name, "NewClient")
-        XCTAssertTrue(projects.contains { $0.name == "LARK" }, "import never deletes")
+        #expect(projects.first { $0.name == "ORCH" }?.patterns == ["changed"])
+        #expect(projects.last?.name == "NewClient")
+        #expect(projects.contains { $0.name == "LARK" }, "import never deletes")
         let codes = try await store.codes()
-        XCTAssertEqual(codes.first { $0.code == "ORCH" }?.details, "changed")
-        XCTAssertEqual(codes.last?.code, "NEW")
-        XCTAssertTrue(codes.contains { $0.code == "PRESALES" })
+        #expect(codes.first { $0.code == "ORCH" }?.details == "changed")
+        #expect(codes.last?.code == "NEW")
+        #expect(codes.contains { $0.code == "PRESALES" })
         let rules = try await store.rules()
-        XCTAssertEqual(rules.map(\.name), ["First new", "Second new", "Changed"])
+        #expect(rules.map(\.name) == ["First new", "Second new", "Changed"])
 
         let pending = try await store.pendingRecords(limit: 500)
-        XCTAssertFalse(pending.isEmpty)
-        XCTAssertTrue(pending.allSatisfy { !$0.deleted })
-        XCTAssertEqual(Set(pending.filter { $0.table == "projects" }.map(\.id)), ["ORCH", "NewClient"])
-        XCTAssertEqual(Set(pending.filter { $0.table == "codes" }.map(\.id)), ["ORCH", "NEW"])
-        XCTAssertEqual(Set(pending.filter { $0.table == "rules" }.map(\.id)),
-                       Set([newRule1.id.uuidString, newRule2.id.uuidString, existingRule.id.uuidString]))
+        #expect(!(pending.isEmpty))
+        #expect(pending.allSatisfy { !$0.deleted })
+        #expect(Set(pending.filter { $0.table == "projects" }.map(\.id)) == ["ORCH", "NewClient"])
+        #expect(Set(pending.filter { $0.table == "codes" }.map(\.id)) == ["ORCH", "NEW"])
+        #expect(Set(pending.filter { $0.table == "rules" }.map(\.id)) == Set([newRule1.id.uuidString, newRule2.id.uuidString, existingRule.id.uuidString]))
     }
 
-    func testImportingSameFileTwiceChangesNothing() async throws {
+    @Test func testImportingSameFileTwiceChangesNothing() async throws {
         let store = try HoursStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("SetupImport-\(UUID().uuidString).db"), machine: "Alpha")
         try await TestSetup.seed(store)
@@ -60,14 +59,14 @@ final class SetupImportTests: XCTestCase {
         let firstPending = try await store.pendingRecords(limit: 500)
         try await store.importSetup(setup)
         let secondPending = try await store.pendingRecords(limit: 500)
-        XCTAssertEqual(secondPending, firstPending, "a second identical import does not rewrite rows")
+        #expect(secondPending == firstPending, "a second identical import does not rewrite rows")
         try await store.markPushed(secondPending)
         try await store.importSetup(setup)
         let afterPush = try await store.pendingRecords(limit: 500)
-        XCTAssertTrue(afterPush.isEmpty)
+        #expect(afterPush.isEmpty)
     }
 
-    func testImportKeepsSyncedItemsAndAppendsAfterThem() async throws {
+    @Test func testImportKeepsSyncedItemsAndAppendsAfterThem() async throws {
         let store = try HoursStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("SetupImport-\(UUID().uuidString).db"), machine: "Alpha")
         try await TestSetup.seed(store)
@@ -83,12 +82,12 @@ final class SetupImportTests: XCTestCase {
                               projects: [ProjectDefinition(name: "NewClient", patterns: ["new client"])])
         try await store.importSetup(setup)
         let names = try await store.projects().map(\.name)
-        XCTAssertTrue(names.contains("Synced"))
-        XCTAssertEqual(names.last, "NewClient")
-        XCTAssertTrue(names.contains("LARK"))
+        #expect(names.contains("Synced"))
+        #expect(names.last == "NewClient")
+        #expect(names.contains("LARK"))
     }
 
-    func testProjectRenameMovesRulesAndCodesInOneTransaction() async throws {
+    @Test func testProjectRenameMovesRulesAndCodesInOneTransaction() async throws {
         let store = try HoursStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("SetupImport-\(UUID().uuidString).db"), machine: "Alpha")
         try await TestSetup.seed(store)
@@ -96,18 +95,18 @@ final class SetupImportTests: XCTestCase {
                                         assign: [.init(code: "ORCH")])])
         try await store.markPushed(store.pendingRecords(limit: 500))
         var projects = try await store.projects()
-        let index = try XCTUnwrap(projects.firstIndex { $0.name == "ORCH" })
+        let index = try #require(projects.firstIndex { $0.name == "ORCH" })
         projects[index].name = "HEALTH"
         try await store.saveProjects(projects, basedOn: TestSetup.projects, renaming: ["ORCH": "HEALTH"])
 
         let rules = try await store.rules()
-        XCTAssertEqual(rules[0].match.projects, ["HEALTH"])
+        #expect(rules[0].match.projects == ["HEALTH"])
         let codes = try await store.codes()
-        XCTAssertEqual(codes.first { $0.code == "ORCH" }?.projects, ["HEALTH"])
+        #expect(codes.first { $0.code == "ORCH" }?.projects == ["HEALTH"])
         let pending = try await store.pendingRecords(limit: 500)
         let tables = Set(pending.map(\.table))
-        XCTAssertTrue(tables.contains("projects"))
-        XCTAssertTrue(tables.contains("rules"))
-        XCTAssertTrue(tables.contains("codes"))
+        #expect(tables.contains("projects"))
+        #expect(tables.contains("rules"))
+        #expect(tables.contains("codes"))
     }
 }

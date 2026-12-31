@@ -49,9 +49,13 @@ final class RunningServer {
             .deletingLastPathComponent().deletingLastPathComponent()
         let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [serverPath, "--db", dbPath, "--host", "127.0.0.1",
-                             "--port", String(port), "--token-file", tokenPath]
+        // Run the server under the uv-managed Python (3.12+), not the macOS
+        // Command Line Tools Python 3.9.6, which is end of life.
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.currentDirectoryURL = testsDir
+        process.arguments = ["uv", "run", "python", serverPath, "--db", dbPath,
+                             "--host", "127.0.0.1", "--port", String(port),
+                             "--token-file", tokenPath]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

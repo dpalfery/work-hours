@@ -1,22 +1,24 @@
 import Foundation
 import HoursCore
-import XCTest
+import Testing
 @testable import NotesReaders
 
 /// Records what the old readers produced on the old layout, then checks that the same layout
 /// written as configuration gives the same evidence with the same IDs.
-final class OldLayoutRecordTests: XCTestCase {
+final class OldLayoutRecordTests {
     private var home: URL!
     private var vault: URL!
 
-    override func setUpWithError() throws {
+    init() throws {
+
         home = FileManager.default.temporaryDirectory
             .appendingPathComponent("OldLayout-\(UUID().uuidString)", isDirectory: true)
         vault = home.appending(path: "Library/CloudStorage/OneDrive-Contoso/Notes")
         try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let home { try? FileManager.default.removeItem(at: home) }
     }
 
@@ -112,18 +114,18 @@ final class OldLayoutRecordTests: XCTestCase {
         }.joined(separator: "\n")
     }
 
-    func testOldLayoutAsConfigurationGivesTheSameEvidenceAndIDs() throws {
+    @Test func testOldLayoutAsConfigurationGivesTheSameEvidenceAndIDs() throws {
         try makeFixture()
         let interval = DateInterval(start: Date(timeIntervalSince1970: 1_796_169_600),
                                     end: Date(timeIntervalSince1970: 1_796_428_800))
         let ctx = NotesTestSupport.context(home: home, matcher: NotesTestSupport.matcher,
                                            sources: NotesTestSupport.oldLayoutSources)
-        XCTAssertEqual(lines(try NotesTestSupport.transcriptReader().read(interval, context: ctx)), recordedCalls)
-        XCTAssertEqual(lines(try NotesTestSupport.journalReader().read(interval, context: ctx)), recordedJournals)
-        XCTAssertEqual(lines(try NotesTestSupport.briefReader().read(interval, context: ctx)), recordedBriefs)
+        #expect(lines(try NotesTestSupport.transcriptReader().read(interval, context: ctx)) == recordedCalls)
+        #expect(lines(try NotesTestSupport.journalReader().read(interval, context: ctx)) == recordedJournals)
+        #expect(lines(try NotesTestSupport.briefReader().read(interval, context: ctx)) == recordedBriefs)
     }
 
-    func testTwoTranscriptEntriesEachReportTheirOwnStatus() throws {
+    @Test func testTwoTranscriptEntriesEachReportTheirOwnStatus() throws {
         try makeFixture()
         let other = home.appending(path: "Voice/SecondFolder")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
@@ -144,9 +146,9 @@ final class OldLayoutRecordTests: XCTestCase {
                                            sources: NotesTestSupport.oldLayoutSources)
         let firstResult = try NotesTestSupport.transcriptReader().read(interval, context: ctx)
         let secondResult = try TranscriptReader(source: second).read(interval, context: ctx)
-        XCTAssertEqual(firstResult.evidence.count, 5)
-        XCTAssertEqual(secondResult.evidence.count, 1)
-        XCTAssertEqual(secondResult.evidence.first?.project, "SecondFolder")
-        XCTAssertNotEqual(firstResult.note, secondResult.note)
+        #expect(firstResult.evidence.count == 5)
+        #expect(secondResult.evidence.count == 1)
+        #expect(secondResult.evidence.first?.project == "SecondFolder")
+        #expect(firstResult.note != secondResult.note)
     }
 }

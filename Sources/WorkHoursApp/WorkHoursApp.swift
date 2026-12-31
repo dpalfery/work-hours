@@ -30,7 +30,7 @@ struct WorkHoursApp: App {
             ReviewView(environment: environment)
         }
 
-        Window("Settings", id: "settings") {
+        Settings {
             SettingsView(environment: environment)
         }
 

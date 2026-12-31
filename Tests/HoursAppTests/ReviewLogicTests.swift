@@ -1,7 +1,7 @@
 import Foundation
 import HoursCore
 import HoursStore
-import XCTest
+import Testing
 @testable import HoursApp
 
 private func reviewDate(_ hour: Int, _ minute: Int = 0, day: Int = 22) -> Date {
@@ -15,8 +15,8 @@ private func reviewAllocation(_ start: Date, _ end: Date, code: String?, status:
                confidence: confidence, decidedBy: decidedBy, reason: "Call", evidenceIDs: [])
 }
 
-final class ReviewLogicTests: XCTestCase {
-    func testDayStateAndAssignedTotal() {
+final class ReviewLogicTests {
+    @Test func testDayStateAndAssignedTotal() {
         let assigned = reviewAllocation(reviewDate(9), reviewDate(10), code: "ORCH",
                                         confidence: .medium)
         let review = reviewAllocation(reviewDate(10), reviewDate(11), code: nil, status: .review,
@@ -25,25 +25,25 @@ final class ReviewLogicTests: XCTestCase {
                                        confidence: .low, decidedBy: "Outside working hours")
         let ready = DayResult(day: DayKey("2026-12-22"), allocations: [assigned, ignored])
         let summary = ReviewDaySummary(result: ready)
-        XCTAssertEqual(summary.total, 3600)
-        XCTAssertEqual(summary.state, .ready)
-        XCTAssertEqual(summary.state.label, "Ready")
+        #expect(summary.total == 3600)
+        #expect(summary.state == .ready)
+        #expect(summary.state.label == "Ready")
 
         let needs = DayResult(day: DayKey("2026-12-21"), allocations: [assigned, review])
-        XCTAssertEqual(ReviewSummaries.state(for: needs), .needsReview)
-        XCTAssertEqual(ReviewSummaries.assignedTotal(for: needs), 3600)
+        #expect(ReviewSummaries.state(for: needs) == .needsReview)
+        #expect(ReviewSummaries.assignedTotal(for: needs) == 3600)
 
         let confirmed = DayResult(day: DayKey("2026-12-20"), allocations: [review],
                                   confirmedAt: reviewDate(12))
-        XCTAssertEqual(ReviewSummaries.state(for: confirmed), .confirmed)
-        XCTAssertEqual(ReviewDayState.needsReview.label, "Needs review")
-        XCTAssertEqual(ReviewDayState.confirmed.label, "Confirmed")
+        #expect(ReviewSummaries.state(for: confirmed) == .confirmed)
+        #expect(ReviewDayState.needsReview.label == "Needs review")
+        #expect(ReviewDayState.confirmed.label == "Confirmed")
 
         let summaries = ReviewSummaries.summaries(from: [ready, needs, confirmed])
-        XCTAssertEqual(summaries.map(\.day), [DayKey("2026-12-22"), DayKey("2026-12-21"), DayKey("2026-12-20")])
+        #expect(summaries.map(\.day) == [DayKey("2026-12-22"), DayKey("2026-12-21"), DayKey("2026-12-20")])
     }
 
-    func testCodeTotalsWithConfidenceBreakdown() {
+    @Test func testCodeTotalsWithConfidenceBreakdown() {
         let result = DayResult(day: DayKey("2026-12-22"), allocations: [
             reviewAllocation(reviewDate(9), reviewDate(10), code: "ORCH", confidence: .high),
             reviewAllocation(reviewDate(10), reviewDate(10, 30), code: "ORCH", confidence: .medium),
@@ -53,21 +53,21 @@ final class ReviewLogicTests: XCTestCase {
             reviewAllocation(reviewDate(13), reviewDate(14), code: nil, status: .ignored),
         ])
         let totals = ReviewTotals.byCode(for: result, codeOrder: ["ELM", "ORCH"])
-        XCTAssertEqual(totals.map(\.code), ["ELM", "ORCH"])
+        #expect(totals.map(\.code) == ["ELM", "ORCH"])
         let ORCH = totals[1]
-        XCTAssertEqual(ORCH.total, 6300)
-        XCTAssertEqual(ORCH.high, 3600)
-        XCTAssertEqual(ORCH.medium, 1800)
-        XCTAssertEqual(ORCH.low, 900)
-        XCTAssertEqual(ORCH.seconds(for: .medium), 1800)
+        #expect(ORCH.total == 6300)
+        #expect(ORCH.high == 3600)
+        #expect(ORCH.medium == 1800)
+        #expect(ORCH.low == 900)
+        #expect(ORCH.seconds(for: .medium) == 1800)
         let ELM = totals[0]
-        XCTAssertEqual(ELM.total, 3600)
-        XCTAssertEqual(ELM.high, 3600)
-        XCTAssertEqual(ELM.medium, 0)
-        XCTAssertEqual(ELM.low, 0)
+        #expect(ELM.total == 3600)
+        #expect(ELM.high == 3600)
+        #expect(ELM.medium == 0)
+        #expect(ELM.low == 0)
     }
 
-    func testTimelineHidesNotCountedUnlessAsked() {
+    @Test func testTimelineHidesNotCountedUnlessAsked() {
         let assigned = reviewAllocation(reviewDate(9), reviewDate(10), code: "ORCH",
                                         decidedBy: "Paper-boat daytime")
         let outside = reviewAllocation(reviewDate(19), reviewDate(20), code: nil, status: .ignored,
@@ -76,19 +76,19 @@ final class ReviewLogicTests: XCTestCase {
                                      project: nil, decidedBy: "Added by you")
         let result = DayResult(day: DayKey("2026-12-22"), allocations: [outside, added, assigned])
         let hidden = ReviewTimeline.visibleAllocations(for: result, showNotCounted: false)
-        XCTAssertEqual(hidden.map(\.decidedBy), ["Paper-boat daytime", "Added by you"])
+        #expect(hidden.map(\.decidedBy) == ["Paper-boat daytime", "Added by you"])
         let shown = ReviewTimeline.visibleAllocations(for: result, showNotCounted: true)
-        XCTAssertEqual(shown.map(\.decidedBy), ["Paper-boat daytime", "Added by you", "Outside working hours"])
-        XCTAssertTrue(ReviewTimeline.isNotCounted(outside))
-        XCTAssertFalse(ReviewTimeline.isNotCounted(assigned))
-        XCTAssertEqual(ReviewTimeline.whyText(for: assigned), "Paper-boat daytime · Call")
-        XCTAssertEqual(ReviewTimeline.codeText(for: assigned), "ORCH")
-        XCTAssertEqual(ReviewTimeline.codeText(for: outside), "Not counted")
+        #expect(shown.map(\.decidedBy) == ["Paper-boat daytime", "Added by you", "Outside working hours"])
+        #expect(ReviewTimeline.isNotCounted(outside))
+        #expect(!(ReviewTimeline.isNotCounted(assigned)))
+        #expect(ReviewTimeline.whyText(for: assigned) == "Paper-boat daytime · Call")
+        #expect(ReviewTimeline.codeText(for: assigned) == "ORCH")
+        #expect(ReviewTimeline.codeText(for: outside) == "Not counted")
         let review = reviewAllocation(reviewDate(12), reviewDate(13), code: nil, status: .review)
-        XCTAssertEqual(ReviewTimeline.codeText(for: review), "Review")
+        #expect(ReviewTimeline.codeText(for: review) == "Review")
     }
 
-    func testEvidenceShowsLocalDetailOrOtherMac() {
+    @Test func testEvidenceShowsLocalDetailOrOtherMac() {
         let local = Evidence(id: "a", kind: .commit, start: reviewDate(9), project: "ORCH",
                              machine: "My Mac", localDetail: "Design doc")
         let other = Evidence(id: "b", kind: .commit, start: reviewDate(10), project: "ORCH",
@@ -97,67 +97,62 @@ final class ReviewLogicTests: XCTestCase {
                             machine: "My Mac", localDetail: nil)
         let elsewhere = Evidence(id: "d", kind: .commit, start: reviewDate(12), project: "ORCH",
                                  machine: Evidence.elsewhere, localDetail: nil)
-        XCTAssertEqual(EvidenceLines.detailText(for: local, currentMachine: "My Mac"), "Design doc")
-        XCTAssertEqual(EvidenceLines.detailText(for: other, currentMachine: "My Mac"), "Seen on Work Mac")
-        XCTAssertEqual(EvidenceLines.detailText(for: same, currentMachine: "My Mac"), "Seen on this Mac")
-        XCTAssertEqual(EvidenceLines.detailText(for: elsewhere, currentMachine: "My Mac"), "Seen on another Mac")
+        #expect(EvidenceLines.detailText(for: local, currentMachine: "My Mac") == "Design doc")
+        #expect(EvidenceLines.detailText(for: other, currentMachine: "My Mac") == "Seen on Work Mac")
+        #expect(EvidenceLines.detailText(for: same, currentMachine: "My Mac") == "Seen on this Mac")
+        #expect(EvidenceLines.detailText(for: elsewhere, currentMachine: "My Mac") == "Seen on another Mac")
         let items = EvidenceLines.items(for: [local, other], currentMachine: "My Mac")
-        XCTAssertEqual(items.map(\.detail), ["Design doc", "Seen on Work Mac"])
-        XCTAssertEqual(items.map(\.hasLocalDetail), [true, false])
-        XCTAssertEqual(EvidenceLines.kindLabel(.commit), "Commit")
+        #expect(items.map(\.detail) == ["Design doc", "Seen on Work Mac"])
+        #expect(items.map(\.hasLocalDetail) == [true, false])
+        #expect(EvidenceLines.kindLabel(.commit) == "Commit")
     }
 
-    func testCorrectionMathChangeMarkAndSplit() throws {
+    @Test func testCorrectionMathChangeMarkAndSplit() throws {
         let start = reviewDate(9)
         let end = reviewDate(11)
-        let changed = try XCTUnwrap(CorrectionMath.changeCode(start: start, end: end, code: "ORCH"))
-        XCTAssertEqual(changed.start, start)
-        XCTAssertEqual(changed.end, end)
-        XCTAssertEqual(changed.code, "ORCH")
-        XCTAssertNil(CorrectionMath.changeCode(start: start, end: end, code: "  "))
-        XCTAssertNil(CorrectionMath.changeCode(start: end, end: start, code: "ORCH"))
+        let changed = try #require(CorrectionMath.changeCode(start: start, end: end, code: "ORCH"))
+        #expect(changed.start == start)
+        #expect(changed.end == end)
+        #expect(changed.code == "ORCH")
+        #expect(CorrectionMath.changeCode(start: start, end: end, code: "  ") == nil)
+        #expect(CorrectionMath.changeCode(start: end, end: start, code: "ORCH") == nil)
 
-        let notWork = try XCTUnwrap(CorrectionMath.markNotWork(start: start, end: end))
-        XCTAssertNil(notWork.code)
-        XCTAssertNil(CorrectionMath.markNotWork(start: end, end: start))
+        let notWork = try #require(CorrectionMath.markNotWork(start: start, end: end))
+        #expect(notWork.code == nil)
+        #expect(CorrectionMath.markNotWork(start: end, end: start) == nil)
 
         let splitAt = reviewDate(10)
-        let pair = try XCTUnwrap(CorrectionMath.split(start: start, end: end, at: splitAt,
+        let pair = try #require(CorrectionMath.split(start: start, end: end, at: splitAt,
                                                       leftCode: "ORCH", rightCode: "ELM"))
-        XCTAssertEqual(pair.left.start, start)
-        XCTAssertEqual(pair.left.end, splitAt)
-        XCTAssertEqual(pair.left.code, "ORCH")
-        XCTAssertEqual(pair.right.start, splitAt)
-        XCTAssertEqual(pair.right.end, end)
-        XCTAssertEqual(pair.right.code, "ELM")
-        XCTAssertEqual(pair.left.end.timeIntervalSince(pair.left.start)
-                       + pair.right.end.timeIntervalSince(pair.right.start),
-                       end.timeIntervalSince(start))
-        XCTAssertNil(CorrectionMath.split(start: start, end: end, at: start, leftCode: "A", rightCode: "B"))
-        XCTAssertNil(CorrectionMath.split(start: start, end: end, at: end, leftCode: "A", rightCode: "B"))
-        XCTAssertNil(CorrectionMath.split(start: start, end: end, at: reviewDate(8), leftCode: "A", rightCode: "B"))
+        #expect(pair.left.start == start)
+        #expect(pair.left.end == splitAt)
+        #expect(pair.left.code == "ORCH")
+        #expect(pair.right.start == splitAt)
+        #expect(pair.right.end == end)
+        #expect(pair.right.code == "ELM")
+        #expect(pair.left.end.timeIntervalSince(pair.left.start)
+                       + pair.right.end.timeIntervalSince(pair.right.start) == end.timeIntervalSince(start))
+        #expect(CorrectionMath.split(start: start, end: end, at: start, leftCode: "A", rightCode: "B") == nil)
+        #expect(CorrectionMath.split(start: start, end: end, at: end, leftCode: "A", rightCode: "B") == nil)
+        #expect(CorrectionMath.split(start: start, end: end, at: reviewDate(8), leftCode: "A", rightCode: "B") == nil)
     }
 
-    func testAddedTimeValidation() {
+    @Test func testAddedTimeValidation() {
         let day = DayKey("2026-12-22")
         let existing = [reviewAllocation(reviewDate(9), reviewDate(10), code: "ORCH")]
-        XCTAssertNil(CorrectionMath.addedTimeProblem(start: reviewDate(10), end: reviewDate(11), day: day,
-                                                     existing: existing, calendar: utcCalendar()))
-        XCTAssertEqual(CorrectionMath.addedTimeProblem(start: reviewDate(9, 30), end: reviewDate(10, 30),
-                                                       day: day, existing: existing, calendar: utcCalendar()),
-                       "Time overlaps another piece")
-        XCTAssertEqual(CorrectionMath.addedTimeProblem(start: reviewDate(11), end: reviewDate(11),
-                                                       day: day, existing: existing, calendar: utcCalendar()),
-                       "End must be after start")
+        #expect(CorrectionMath.addedTimeProblem(start: reviewDate(10), end: reviewDate(11), day: day,
+                                                     existing: existing, calendar: utcCalendar()) == nil)
+        #expect(CorrectionMath.addedTimeProblem(start: reviewDate(9, 30), end: reviewDate(10, 30),
+                                                       day: day, existing: existing, calendar: utcCalendar()) == "Time overlaps another piece")
+        #expect(CorrectionMath.addedTimeProblem(start: reviewDate(11), end: reviewDate(11),
+                                                       day: day, existing: existing, calendar: utcCalendar()) == "End must be after start")
         let priorDay = utcDate(2026, 12, 21, 23, 0, calendar: utcCalendar())
-        XCTAssertEqual(CorrectionMath.addedTimeProblem(start: priorDay, end: reviewDate(1), day: day,
-                                                       existing: existing, calendar: utcCalendar()),
-                       "Time must be on this day")
-        XCTAssertEqual(CorrectionMath.defaultTime(on: day, hour: 14, minute: 30, calendar: utcCalendar()),
-                       reviewDate(14, 30))
+        #expect(CorrectionMath.addedTimeProblem(start: priorDay, end: reviewDate(1), day: day,
+                                                       existing: existing, calendar: utcCalendar()) == "Time must be on this day")
+        #expect(CorrectionMath.defaultTime(on: day, hour: 14, minute: 30, calendar: utcCalendar()) == reviewDate(14, 30))
     }
 
-    func testCorrectionPlannerReplacesWithoutLosingOtherPieces() throws {
+    @Test func testCorrectionPlannerReplacesWithoutLosingOtherPieces() throws {
         let start = reviewDate(9)
         let end = reviewDate(11)
         let middle = reviewDate(10)
@@ -173,12 +168,12 @@ final class ReviewLogicTests: XCTestCase {
                      CorrectionPiece(start: middle, end: end, code: "ELM")],
             existing: [old, bigger]
         )
-        XCTAssertEqual(splitPlan.save.count, 4)
-        XCTAssertTrue(splitPlan.delete.isEmpty)
-        XCTAssertTrue(splitPlan.save.contains { $0.id == oldID && $0.start == start && $0.end == middle && $0.code == "ORCH" })
-        XCTAssertTrue(splitPlan.save.contains { $0.id == biggerID && $0.start == reviewDate(8) && $0.end == start })
-        XCTAssertTrue(splitPlan.save.contains { $0.start == end && $0.end == reviewDate(12) && $0.code == "ORCH" })
-        XCTAssertTrue(splitPlan.save.contains { $0.start == middle && $0.end == end && $0.code == "ELM" })
+        #expect(splitPlan.save.count == 4)
+        #expect(splitPlan.delete.isEmpty)
+        #expect(splitPlan.save.contains { $0.id == oldID && $0.start == start && $0.end == middle && $0.code == "ORCH" })
+        #expect(splitPlan.save.contains { $0.id == biggerID && $0.start == reviewDate(8) && $0.end == start })
+        #expect(splitPlan.save.contains { $0.start == end && $0.end == reviewDate(12) && $0.code == "ORCH" })
+        #expect(splitPlan.save.contains { $0.start == middle && $0.end == end && $0.code == "ELM" })
 
         // Changing exact code reuses the same id in one save.
         let exact = CorrectionPlanner.replace(
@@ -186,81 +181,81 @@ final class ReviewLogicTests: XCTestCase {
             pieces: [CorrectionPiece(start: start, end: end, code: "ELM")],
             existing: [old]
         )
-        XCTAssertEqual(exact.save.count, 1)
-        XCTAssertEqual(exact.save.first?.id, oldID)
-        XCTAssertEqual(exact.save.first?.code, "ELM")
-        XCTAssertTrue(exact.delete.isEmpty)
+        #expect(exact.save.count == 1)
+        #expect(exact.save.first?.id == oldID)
+        #expect(exact.save.first?.code == "ELM")
+        #expect(exact.delete.isEmpty)
 
         // Undo after exact change restores the old correction under the same id.
         let undo = CorrectionPlanner.undo(previous: [old], plan: exact)
-        XCTAssertEqual(undo.save, [old])
-        XCTAssertTrue(undo.delete.isEmpty)
+        #expect(undo.save == [old])
+        #expect(undo.delete.isEmpty)
 
         // Undo after split removes the new id and restores both originals.
         let splitUndo = CorrectionPlanner.undo(previous: [old, bigger], plan: splitPlan)
-        XCTAssertTrue(splitUndo.save.contains(old))
-        XCTAssertTrue(splitUndo.save.contains(bigger))
-        XCTAssertEqual(Set(splitUndo.delete), Set(splitPlan.save.map(\.id)).subtracting([oldID, biggerID]))
+        #expect(splitUndo.save.contains(old))
+        #expect(splitUndo.save.contains(bigger))
+        #expect(Set(splitUndo.delete) == Set(splitPlan.save.map(\.id)).subtracting([oldID, biggerID]))
     }
 
-    func testCorrectionPlannerRemovesAndRestoresOverlapping() {
+    @Test func testCorrectionPlannerRemovesAndRestoresOverlapping() {
         let oldID = UUID()
         let old = Correction(id: oldID, start: reviewDate(9), end: reviewDate(11), code: "ORCH")
         let remove = CorrectionPlanner.replace(interval: DateInterval(start: reviewDate(9), end: reviewDate(11)),
                                                pieces: [], existing: [old])
-        XCTAssertTrue(remove.save.isEmpty)
-        XCTAssertEqual(remove.delete, [oldID])
+        #expect(remove.save.isEmpty)
+        #expect(remove.delete == [oldID])
         let undo = CorrectionPlanner.undo(previous: [old], plan: remove)
-        XCTAssertEqual(undo.save, [old])
-        XCTAssertTrue(undo.delete.isEmpty)
+        #expect(undo.save == [old])
+        #expect(undo.delete.isEmpty)
     }
 
     @MainActor
-    func testReviewModelChangeCodeTwiceAndUndo() async throws {
+    @Test func testReviewModelChangeCodeTwiceAndUndo() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: utcCalendar())
         let rig = try await TestRig(readers: [], now: now)
         defer { rig.cleanup() }
         let day = DayKey("2026-12-22")
-        let interval = try XCTUnwrap(day.interval(calendar: utcCalendar()))
+        let interval = try #require(day.interval(calendar: utcCalendar()))
         let evidence = Evidence(id: "c1", kind: .commit, start: reviewDate(10), project: "ORCH",
                                 machine: "TestMac")
         try await rig.store.replaceEvidence([evidence], kinds: [.commit], in: interval)
         await rig.model.refresh()
         let controller = ReviewScreenModel(model: rig.model)
         controller.select(day)
-        let original = try XCTUnwrap(controller.selectedResult?.allocations.first)
-        XCTAssertEqual(original.code, "ORCH")
+        let original = try #require(controller.selectedResult?.allocations.first)
+        #expect(original.code == "ORCH")
 
         await controller.changeCode(of: original, to: "PRESALES")
-        let afterFirst = try XCTUnwrap(controller.selectedResult?.allocations.first)
-        XCTAssertEqual(afterFirst.code, "PRESALES")
-        XCTAssertEqual(afterFirst.decidedBy, "Corrected by you")
+        let afterFirst = try #require(controller.selectedResult?.allocations.first)
+        #expect(afterFirst.code == "PRESALES")
+        #expect(afterFirst.decidedBy == "Corrected by you")
         let firstCount = try await rig.model.corrections(in: day).count
-        XCTAssertEqual(firstCount, 1)
-        XCTAssertEqual(controller.alwaysRuleProject, "ORCH")
-        XCTAssertEqual(controller.alwaysRuleCode, "PRESALES")
-        XCTAssertEqual(controller.alwaysRuleSuggestion?.projects, ["ORCH"])
-        XCTAssertEqual(controller.alwaysRuleSuggestion?.steps.map(\.code), ["PRESALES"])
+        #expect(firstCount == 1)
+        #expect(controller.alwaysRuleProject == "ORCH")
+        #expect(controller.alwaysRuleCode == "PRESALES")
+        #expect(controller.alwaysRuleSuggestion?.projects == ["ORCH"])
+        #expect(controller.alwaysRuleSuggestion?.steps.map(\.code) == ["PRESALES"])
 
         // Changing back to a code that sorts lower must still win.
         await controller.changeCode(of: afterFirst, to: "ORCH")
-        let afterSecond = try XCTUnwrap(controller.selectedResult?.allocations.first)
-        XCTAssertEqual(afterSecond.code, "ORCH")
+        let afterSecond = try #require(controller.selectedResult?.allocations.first)
+        #expect(afterSecond.code == "ORCH")
         let secondCorrections = try await rig.model.corrections(in: day)
-        XCTAssertEqual(secondCorrections.count, 1)
+        #expect(secondCorrections.count == 1)
 
         await controller.undo()
-        XCTAssertEqual(controller.selectedResult?.allocations.first?.code, "PRESALES")
+        #expect(controller.selectedResult?.allocations.first?.code == "PRESALES")
         await controller.undo()
-        XCTAssertEqual(controller.selectedResult?.allocations.first?.code, "ORCH")
-        XCTAssertEqual(controller.selectedResult?.allocations.first?.decidedBy, "Default for ORCH")
+        #expect(controller.selectedResult?.allocations.first?.code == "ORCH")
+        #expect(controller.selectedResult?.allocations.first?.decidedBy == "Default for ORCH")
         let remaining = try await rig.model.corrections(in: day)
-        XCTAssertTrue(remaining.isEmpty)
-        XCTAssertFalse(controller.canUndo)
+        #expect(remaining.isEmpty)
+        #expect(!(controller.canUndo))
     }
 
     @MainActor
-    func testReviewModelAddTimeIsAddedAndOverlapRejected() async throws {
+    @Test func testReviewModelAddTimeIsAddedAndOverlapRejected() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: utcCalendar())
         let rig = try await TestRig(readers: [], now: now)
         defer { rig.cleanup() }
@@ -269,46 +264,46 @@ final class ReviewLogicTests: XCTestCase {
         await rig.model.refresh()
         controller.select(day)
         await controller.addTime(start: reviewDate(9), end: reviewDate(10, 30), code: "ELM")
-        let added = try XCTUnwrap(controller.selectedResult?.allocations.first)
-        XCTAssertEqual(added.code, "ELM")
-        XCTAssertNil(added.project)
-        XCTAssertEqual(added.confidence, .high)
-        XCTAssertEqual(added.decidedBy, "Added by you")
-        XCTAssertEqual(controller.selectedResult?.totals["ELM"], 5400)
+        let added = try #require(controller.selectedResult?.allocations.first)
+        #expect(added.code == "ELM")
+        #expect(added.project == nil)
+        #expect(added.confidence == .high)
+        #expect(added.decidedBy == "Added by you")
+        #expect(controller.selectedResult?.totals["ELM"] == 5400)
 
         await controller.addTime(start: reviewDate(10), end: reviewDate(11), code: "ORCH")
-        XCTAssertEqual(controller.errorMessage, "Time overlaps another piece")
-        XCTAssertEqual(controller.selectedResult?.totals["ORCH"], nil)
+        #expect(controller.errorMessage == "Time overlaps another piece")
+        #expect(controller.selectedResult?.totals["ORCH"] == nil)
     }
 
     @MainActor
-    func testCalculateAnyRangeOffWindow() async throws {
+    @Test func testCalculateAnyRangeOffWindow() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: utcCalendar())
         let rig = try await TestRig(readers: [], now: now, windowDays: 1)
         defer { rig.cleanup() }
         let older = DayKey("2026-12-10")
-        let interval = try XCTUnwrap(older.interval(calendar: utcCalendar()))
+        let interval = try #require(older.interval(calendar: utcCalendar()))
         let event = utcDate(2026, 12, 10, 10, 0, calendar: utcCalendar())
         let evidence = Evidence(id: "old1", kind: .commit, start: event, project: "ORCH",
                                 machine: "TestMac")
         try await rig.store.replaceEvidence([evidence], kinds: [.commit], in: interval)
         await rig.model.refresh()
-        XCTAssertNil(rig.model.result(for: older))
-        XCTAssertEqual(rig.model.results.count, 1)
+        #expect(rig.model.result(for: older) == nil)
+        #expect(rig.model.results.count == 1)
 
         let loaded = try await rig.model.results(from: DayKey("2026-12-09"), through: DayKey("2026-12-11"))
-        XCTAssertEqual(loaded.map(\.day), [DayKey("2026-12-09"), DayKey("2026-12-10"), DayKey("2026-12-11")])
-        XCTAssertGreaterThan(loaded[1].totals["ORCH"] ?? 0, 0)
-        XCTAssertEqual(rig.model.results.count, 1)
+        #expect(loaded.map(\.day) == [DayKey("2026-12-09"), DayKey("2026-12-10"), DayKey("2026-12-11")])
+        #expect(loaded[1].totals["ORCH"] ?? 0 > 0)
+        #expect(rig.model.results.count == 1)
     }
 
     @MainActor
-    func testConfirmAndReopenOlderDayOutsideWindow() async throws {
+    @Test func testConfirmAndReopenOlderDayOutsideWindow() async throws {
         let now = utcDate(2026, 12, 22, 12, 0, calendar: utcCalendar())
         let rig = try await TestRig(readers: [], now: now, windowDays: 1)
         defer { rig.cleanup() }
         let older = DayKey("2026-12-10")
-        let interval = try XCTUnwrap(older.interval(calendar: utcCalendar()))
+        let interval = try #require(older.interval(calendar: utcCalendar()))
         let event = utcDate(2026, 12, 10, 10, 0, calendar: utcCalendar())
         try await rig.store.replaceEvidence([
             Evidence(id: "old1", kind: .commit, start: event, project: "ORCH", machine: "TestMac"),
@@ -317,23 +312,23 @@ final class ReviewLogicTests: XCTestCase {
         let controller = ReviewScreenModel(model: rig.model)
         controller.select(older)
         await controller.loadSelectedIfNeeded()
-        XCTAssertGreaterThan(controller.selectedResult?.totals["ORCH"] ?? 0, 0)
-        XCTAssertNil(controller.selectedResult?.confirmedAt)
+        #expect(controller.selectedResult?.totals["ORCH"] ?? 0 > 0)
+        #expect(controller.selectedResult?.confirmedAt == nil)
 
-        let piece = try XCTUnwrap(controller.selectedResult?.allocations.first)
+        let piece = try #require(controller.selectedResult?.allocations.first)
         await controller.changeCode(of: piece, to: "ELM")
-        XCTAssertGreaterThan(controller.selectedResult?.totals["ELM"] ?? 0, 0)
+        #expect(controller.selectedResult?.totals["ELM"] ?? 0 > 0)
         await controller.undo()
-        XCTAssertNil(controller.selectedResult?.totals["ELM"])
+        #expect(controller.selectedResult?.totals["ELM"] == nil)
 
         await controller.confirmSelectedDay()
-        XCTAssertNotNil(controller.selectedResult?.confirmedAt)
+        #expect(controller.selectedResult?.confirmedAt != nil)
         let stored = try await rig.store.confirmed(older)
-        XCTAssertNotNil(stored)
+        #expect(stored != nil)
 
         await controller.reopenSelectedDay()
-        XCTAssertNil(controller.selectedResult?.confirmedAt)
+        #expect(controller.selectedResult?.confirmedAt == nil)
         let after = try await rig.store.confirmed(older)
-        XCTAssertNil(after)
+        #expect(after == nil)
     }
 }

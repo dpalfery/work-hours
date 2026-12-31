@@ -1,26 +1,28 @@
 import Darwin
 import Foundation
 import HoursCore
-import XCTest
+import Testing
 @testable import FilesReader
 
-final class FilesReaderTests: XCTestCase {
+final class FilesReaderTests {
     private let start = Date(timeIntervalSince1970: 1_790_000_000)
     private var end: Date { start.addingTimeInterval(3600) }
     private var home: URL!
     private var oneDrive: URL!
 
-    override func setUpWithError() throws {
+    init() throws {
+
         home = FileManager.default.temporaryDirectory.appending(path: "FilesReaderTests-\(UUID().uuidString)")
         oneDrive = home.appending(path: "Library/CloudStorage/OneDrive-Contoso")
         try FileManager.default.createDirectory(at: oneDrive, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let home { try? FileManager.default.removeItem(at: home) }
     }
 
-    func testProjectInADocumentPathNamesTheProject() throws {
+    @Test func testProjectInADocumentPathNamesTheProject() throws {
         for client in ["Lark", "Other Client"] {
             try addFile("Work/\(client)/plan.md", modified: start.addingTimeInterval(60))
         }
@@ -29,9 +31,9 @@ final class FilesReaderTests: XCTestCase {
                                     matcher: ProjectMatcher([ProjectDefinition(name: "LARK", patterns: ["lark"])]),
                                     me: ["Rivera"])
         let result = try DocumentReader(source: source).read(DateInterval(start: start, end: end), context: context)
-        XCTAssertEqual(Set(result.evidence.compactMap(\.project)), ["LARK", "Other Client"])
-        XCTAssertEqual(Set(result.evidence.map(\.id)).count, 2)
-        XCTAssertEqual(result.stats?.timedEntries, 2)
+        #expect(Set(result.evidence.compactMap(\.project)) == ["LARK", "Other Client"])
+        #expect(Set(result.evidence.map(\.id)).count == 2)
+        #expect(result.stats?.timedEntries == 2)
     }
 
     // MARK: - Helpers
@@ -59,7 +61,7 @@ final class FilesReaderTests: XCTestCase {
             timespec(tv_sec: seconds, tv_nsec: nanoseconds),
             timespec(tv_sec: seconds, tv_nsec: nanoseconds),
         ]
-        XCTAssertEqual(utimensat(AT_FDCWD, target.path, &times, 0), 0)
+        #expect(utimensat(AT_FDCWD, target.path, &times, 0) == 0)
     }
 
     private func coreXML(_ author: String) -> String {
@@ -94,7 +96,7 @@ final class FilesReaderTests: XCTestCase {
         process.standardError = FileHandle.nullDevice
         try process.run()
         process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, "zip failed")
+        #expect(process.terminationStatus == 0, "zip failed")
         try Data(contentsOf: archive).write(to: target)
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: target.path)
         return target
@@ -131,7 +133,7 @@ final class FilesReaderTests: XCTestCase {
 
     // MARK: - Tests
 
-    func testSkipsExcludedFoldersLockFilesAndOtherExtensions() throws {
+    @Test func testSkipsExcludedFoldersLockFilesAndOtherExtensions() throws {
         try addFile("Keep/note.md", modified: start.addingTimeInterval(60))
         for folder in ["node_modules", ".git", ".obsidian", ".smart-env", "tools", "Recordings",
                        "1-Personal", "calls"] {
@@ -146,13 +148,13 @@ final class FilesReaderTests: XCTestCase {
         try addFile("Keep/data.csv", modified: start.addingTimeInterval(60))
 
         let result = try read()
-        XCTAssertEqual(result.evidence.count, 1)
-        XCTAssertEqual(result.evidence.first?.localDetail, "note.md")
-        XCTAssertEqual(result.note, "1 files; 0 last edited by teammates and left out")
-        XCTAssertTrue(result.warnings.isEmpty)
+        #expect(result.evidence.count == 1)
+        #expect(result.evidence.first?.localDetail == "note.md")
+        #expect(result.note == "1 files; 0 last edited by teammates and left out")
+        #expect(result.warnings.isEmpty)
     }
 
-    func testSupportedExtensionsAreReadCaseInsensitively() throws {
+    @Test func testSupportedExtensionsAreReadCaseInsensitively() throws {
         let when = start.addingTimeInterval(120)
         for ext in ["docx", "xlsx", "xlsm", "pptx"] {
             _ = try addOffice("Files/office.\(ext)", modified: when, author: "Rivera")
@@ -165,11 +167,11 @@ final class FilesReaderTests: XCTestCase {
         try addFile("Files/ignored.docx.txt", modified: when)
 
         let result = try read()
-        XCTAssertEqual(result.evidence.count, 11)
-        XCTAssertTrue(result.evidence.allSatisfy { $0.kind == .fileEdit })
+        #expect(result.evidence.count == 11)
+        #expect(result.evidence.allSatisfy { $0.kind == .fileEdit })
     }
 
-    func testIntervalEdges() throws {
+    @Test func testIntervalEdges() throws {
         let cases: [(String, Date)] = [
             ("before.md", start.addingTimeInterval(-1)),
             ("at-start.md", start),
@@ -183,10 +185,10 @@ final class FilesReaderTests: XCTestCase {
 
         let result = try read()
         let names = Set(result.evidence.compactMap(\.localDetail))
-        XCTAssertEqual(names, ["at-start.md", "inside.md", "at-end.md"])
+        #expect(names == ["at-start.md", "inside.md", "at-end.md"])
     }
 
-    func testOfficeMetadataClassifiesAuthor() throws {
+    @Test func testOfficeMetadataClassifiesAuthor() throws {
         let when = start.addingTimeInterval(60)
         _ = try addOffice("Office/me.docx", modified: when, author: "Rivera")
         _ = try addOffice("Office/email.xlsx", modified: when, author: "Sam Rivera <sam@example.com>")
@@ -206,33 +208,33 @@ final class FilesReaderTests: XCTestCase {
         let byName = Dictionary(uniqueKeysWithValues: result.evidence.compactMap { evidence in
             evidence.localDetail.map { ($0, evidence) }
         })
-        XCTAssertEqual(byName["me.docx"]?.kind, .fileEdit)
-        XCTAssertEqual(byName["email.xlsx"]?.kind, .fileEdit)
-        XCTAssertNil(byName["other.pptx"])
-        XCTAssertEqual(byName["blank.xlsm"]?.kind, .fileShared)
-        XCTAssertEqual(byName["unnamed.docx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["python.docx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["pythonCase.pptx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["no-core.docx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["no-tag.docx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["self-closing.docx"]?.kind, .fileShared)
-        XCTAssertEqual(byName["broken.docx"]?.kind, .fileShared)
-        XCTAssertEqual(result.evidence.count, 10)
-        XCTAssertEqual(result.note, "10 files; 1 last edited by teammates and left out")
+        #expect(byName["me.docx"]?.kind == .fileEdit)
+        #expect(byName["email.xlsx"]?.kind == .fileEdit)
+        #expect(byName["other.pptx"] == nil)
+        #expect(byName["blank.xlsm"]?.kind == .fileShared)
+        #expect(byName["unnamed.docx"]?.kind == .fileShared)
+        #expect(byName["python.docx"]?.kind == .fileShared)
+        #expect(byName["pythonCase.pptx"]?.kind == .fileShared)
+        #expect(byName["no-core.docx"]?.kind == .fileShared)
+        #expect(byName["no-tag.docx"]?.kind == .fileShared)
+        #expect(byName["self-closing.docx"]?.kind == .fileShared)
+        #expect(byName["broken.docx"]?.kind == .fileShared)
+        #expect(result.evidence.count == 10)
+        #expect(result.note == "10 files; 1 last edited by teammates and left out")
     }
 
-    func testOfficePathsWithUnzipWildcardCharacters() throws {
+    @Test func testOfficePathsWithUnzipWildcardCharacters() throws {
         let when = start.addingTimeInterval(60)
         _ = try addOffice("Reports/Report [Final].docx", modified: when, author: "Rivera")
         _ = try addOffice("Reports/a*b.xlsx", modified: when, author: "Rivera")
         _ = try addOffice("Reports/quest?ion.pptx", modified: when, author: "Rivera")
 
         let result = try read()
-        XCTAssertEqual(result.evidence.count, 3)
-        XCTAssertTrue(result.evidence.allSatisfy { $0.kind == .fileEdit })
+        #expect(result.evidence.count == 3)
+        #expect(result.evidence.allSatisfy { $0.kind == .fileEdit })
     }
 
-    func testShortcutsFilesAreSharedExceptOfficeMetadata() throws {
+    @Test func testShortcutsFilesAreSharedExceptOfficeMetadata() throws {
         let when = start.addingTimeInterval(60)
         try addFile("Shortcuts/Shared.md", modified: when)
         try addFile("Team/Shortcuts/Nested.md", modified: when)
@@ -245,16 +247,16 @@ final class FilesReaderTests: XCTestCase {
         let byName = Dictionary(uniqueKeysWithValues: result.evidence.compactMap { evidence in
             evidence.localDetail.map { ($0, evidence) }
         })
-        XCTAssertEqual(byName["Shared.md"]?.kind, .fileShared)
-        XCTAssertEqual(byName["Nested.md"]?.kind, .fileShared)
-        XCTAssertEqual(byName["Normal.md"]?.kind, .fileEdit)
-        XCTAssertEqual(byName["mine.docx"]?.kind, .fileEdit)
-        XCTAssertNil(byName["theirs.docx"])
-        XCTAssertEqual(byName["unknown.docx"]?.kind, .fileShared)
-        XCTAssertEqual(result.note, "5 files; 1 last edited by teammates and left out")
+        #expect(byName["Shared.md"]?.kind == .fileShared)
+        #expect(byName["Nested.md"]?.kind == .fileShared)
+        #expect(byName["Normal.md"]?.kind == .fileEdit)
+        #expect(byName["mine.docx"]?.kind == .fileEdit)
+        #expect(byName["theirs.docx"] == nil)
+        #expect(byName["unknown.docx"]?.kind == .fileShared)
+        #expect(result.note == "5 files; 1 last edited by teammates and left out")
     }
 
-    func testProjectIDAndLocalDetail() throws {
+    @Test func testProjectIDAndLocalDetail() throws {
         let when = start.addingTimeInterval(180)
         let seconds = Int(when.timeIntervalSince1970)
         try addFile("TeamProj/plan.md", modified: when)
@@ -266,21 +268,21 @@ final class FilesReaderTests: XCTestCase {
         let ctx = context(machine: "MacA", matcher: matcher)
 
         let first = try read(ctx)
-        let plan = try XCTUnwrap(first.evidence.first { $0.localDetail == "plan.md" })
-        let other = try XCTUnwrap(first.evidence.first { $0.localDetail == "file.md" })
-        XCTAssertEqual(plan.project, "TeamProj")
-        XCTAssertNil(other.project)
-        XCTAssertEqual(plan.id, Evidence.id(.fileEdit, "/TeamProj/plan.md", "\(seconds)"))
-        XCTAssertEqual(plan.localDetail, "plan.md")
-        XCTAssertEqual(plan.start, when)
+        let plan = try #require(first.evidence.first { $0.localDetail == "plan.md" })
+        let other = try #require(first.evidence.first { $0.localDetail == "file.md" })
+        #expect(plan.project == "TeamProj")
+        #expect(other.project == nil)
+        #expect(plan.id == Evidence.id(.fileEdit, "/TeamProj/plan.md", "\(seconds)"))
+        #expect(plan.localDetail == "plan.md")
+        #expect(plan.start == when)
 
         let second = try read(context(machine: "MacB", matcher: matcher))
-        let planOnB = try XCTUnwrap(second.evidence.first { $0.localDetail == "plan.md" })
-        XCTAssertEqual(planOnB.id, plan.id)
-        XCTAssertEqual(planOnB.machine, "MacB")
+        let planOnB = try #require(second.evidence.first { $0.localDetail == "plan.md" })
+        #expect(planOnB.id == plan.id)
+        #expect(planOnB.machine == "MacB")
     }
 
-    func testIDUsesWholeSeconds() throws {
+    @Test func testIDUsesWholeSeconds() throws {
         let file = url("Fraction/doc.md")
         try makeParent(file)
         try Data("x".utf8).write(to: file)
@@ -288,12 +290,12 @@ final class FilesReaderTests: XCTestCase {
         setExactTime(file, seconds: seconds, nanoseconds: 900_000_000)
 
         let result = try read()
-        let evidence = try XCTUnwrap(result.evidence.first)
-        XCTAssertEqual(evidence.id, Evidence.id(.fileEdit, "/Fraction/doc.md", "\(seconds)"))
-        XCTAssertEqual(evidence.start.timeIntervalSince1970, Double(seconds) + 0.9, accuracy: 0.0001)
+        let evidence = try #require(result.evidence.first)
+        #expect(evidence.id == Evidence.id(.fileEdit, "/Fraction/doc.md", "\(seconds)"))
+        #expect(abs(evidence.start.timeIntervalSince1970 - (Double(seconds) + 0.9)) <= 0.0001)
     }
 
-    func testSymbolicLinksAreNotFollowed() throws {
+    @Test func testSymbolicLinksAreNotFollowed() throws {
         let outside = home.appending(path: "outside")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try Data("secret".utf8).write(to: outside.appending(path: "secret.md"))
@@ -310,50 +312,50 @@ final class FilesReaderTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: dirLink, withDestinationURL: outside)
 
         let result = try read()
-        XCTAssertEqual(result.evidence.map(\.localDetail), ["note.md"])
+        #expect(result.evidence.map(\.localDetail) == ["note.md"])
     }
 
-    func testDatalessOfficeFilesAreSharedAndNotOpened() {
+    @Test func testDatalessOfficeFilesAreSharedAndNotOpened() {
         let isMe: (String) -> Bool = { $0.localizedCaseInsensitiveContains("Rivera") }
-        XCTAssertTrue(DocumentReader.isDataless(UInt32(SF_DATALESS)))
-        XCTAssertTrue(DocumentReader.isDataless(UInt32(SF_DATALESS) | 1))
-        XCTAssertFalse(DocumentReader.isDataless(0))
-        XCTAssertFalse(DocumentReader.isDataless(1))
-        XCTAssertEqual(DocumentReader.decide(isOffice: true, inSharedFolder: false, isDataless: true,
-                                          author: "Rivera", isMe: isMe), .shared)
-        XCTAssertEqual(DocumentReader.decide(isOffice: false, inSharedFolder: false, isDataless: true,
-                                          author: nil, isMe: isMe), .edit)
-        XCTAssertEqual(DocumentReader.decide(isOffice: true, inSharedFolder: true, isDataless: false,
-                                          author: "Rivera", isMe: isMe), .edit)
+        #expect(DocumentReader.isDataless(UInt32(SF_DATALESS)))
+        #expect(DocumentReader.isDataless(UInt32(SF_DATALESS) | 1))
+        #expect(!(DocumentReader.isDataless(0)))
+        #expect(!(DocumentReader.isDataless(1)))
+        #expect(DocumentReader.decide(isOffice: true, inSharedFolder: false, isDataless: true,
+                                          author: "Rivera", isMe: isMe) == .shared)
+        #expect(DocumentReader.decide(isOffice: false, inSharedFolder: false, isDataless: true,
+                                          author: nil, isMe: isMe) == .edit)
+        #expect(DocumentReader.decide(isOffice: true, inSharedFolder: true, isDataless: false,
+                                          author: "Rivera", isMe: isMe) == .edit)
     }
 
-    func testUnreadableFolderWarnsAndKeepsOtherFiles() throws {
-        if getuid() == 0 { throw XCTSkip("permissions do not restrict root") }
+    @Test func testUnreadableFolderWarnsAndKeepsOtherFiles() throws {
+        if getuid() == 0 { try Test.cancel("permissions do not restrict root") }
         try addFile("Good/a.md", modified: start.addingTimeInterval(60))
         try addFile("Bad/b.md", modified: start.addingTimeInterval(60))
         let bad = url("Bad")
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: bad.path)
-        addTeardownBlock {
+        defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bad.path)
         }
 
         let result = try read()
-        XCTAssertEqual(result.evidence.map(\.localDetail), ["a.md"])
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertFalse(result.warnings.contains { $0.contains("Bad") || $0.contains("b.md") })
+        #expect(result.evidence.map(\.localDetail) == ["a.md"])
+        #expect(!(result.warnings.isEmpty))
+        #expect(!(result.warnings.contains { $0.contains("Bad") || $0.contains("b.md") }))
     }
 
-    func testEmptyMeSkipsOfficeEditsAndWarns() throws {
+    @Test func testEmptyMeSkipsOfficeEditsAndWarns() throws {
         let when = start.addingTimeInterval(60)
         _ = try addOffice("Office/mine.docx", modified: when, author: "Rivera")
         try addFile("Keep/note.md", modified: when)
         let result = try read(context(me: []))
-        XCTAssertTrue(result.warnings.contains("Add your name in Settings so your commits count"))
-        XCTAssertNil(result.evidence.first { $0.localDetail == "mine.docx" })
-        XCTAssertNotNil(result.evidence.first { $0.localDetail == "note.md" })
+        #expect(result.warnings.contains("Add your name in Settings so your commits count"))
+        #expect(result.evidence.first { $0.localDetail == "mine.docx" } == nil)
+        #expect(result.evidence.first { $0.localDetail == "note.md" } != nil)
     }
 
-    func testNoOneDriveReturnsEmptyResult() throws {
+    @Test func testNoOneDriveReturnsEmptyResult() throws {
         let bareHome = FileManager.default.temporaryDirectory
             .appending(path: "FilesReaderBare-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: bareHome, withIntermediateDirectories: true)
@@ -366,8 +368,8 @@ final class FilesReaderTests: XCTestCase {
             DateInterval(start: start, end: end),
             context: ReaderContext(home: bareHome, machine: "TestMac", me: ["Rivera"],
                                    sources: SourcesConfig(documents: [oldDocumentSource])))
-        XCTAssertTrue(result.evidence.isEmpty)
-        XCTAssertTrue(result.warnings.isEmpty)
-        XCTAssertEqual(result.note, "0 files; 0 last edited by teammates and left out")
+        #expect(result.evidence.isEmpty)
+        #expect(result.warnings.isEmpty)
+        #expect(result.note == "0 files; 0 last edited by teammates and left out")
     }
 }

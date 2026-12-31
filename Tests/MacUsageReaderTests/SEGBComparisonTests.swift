@@ -1,10 +1,12 @@
 import AppUsage
 import HoursCore
-import XCTest
+import Foundation
+import Testing
 @testable import MacUsageReader
 
 /// A second, minimal SEGB v2 reader written independently, compared
 /// with the vendored library on the same generated files.
+@Suite(.serialized)
 final class SEGBComparisonTests: MacUsageTestCase {
     private struct MiniEvent: Equatable {
         let time: Double
@@ -146,7 +148,7 @@ final class SEGBComparisonTests: MacUsageTestCase {
 
     // MARK: - Tests
 
-    func testMinimalDecoderMatchesTheLibraryOnGeneratedFiles() throws {
+    @Test func testMinimalDecoderMatchesTheLibraryOnGeneratedFiles() throws {
         let valid = SEGBWriter.file([
             (.written, at(9).timeIntervalSinceReferenceDate,
              SEGBWriter.screenTimePayload(bundleID: "com.example.Editor", date: at(9), starting: true)),
@@ -160,38 +162,38 @@ final class SEGBComparisonTests: MacUsageTestCase {
         ])
         let ours = Self.segbLiveEvents(valid)
         let library = Self.libraryLiveEvents(valid)
-        XCTAssertEqual(ours, library)
-        XCTAssertEqual(ours.map(\.app), ["com.example.Editor", "com.example.Editor", "com.example.Chat"])
-        XCTAssertFalse(ours.contains { $0.app == "com.example.Pruned" })
+        #expect(ours == library)
+        #expect(ours.map(\.app) == ["com.example.Editor", "com.example.Editor", "com.example.Chat"])
+        #expect(!(ours.contains { $0.app == "com.example.Pruned" }))
     }
 
-    func testMinimalDecoderAndLibraryBothRejectABadChecksum() throws {
+    @Test func testMinimalDecoderAndLibraryBothRejectABadChecksum() throws {
         var bad = SEGBWriter.file([
             (.written, at(9).timeIntervalSinceReferenceDate,
              SEGBWriter.screenTimePayload(bundleID: "com.example.Editor", date: at(9), starting: true)),
         ])
         bad[0x20 + 8] ^= 0xFF
-        XCTAssertFalse(SEGBParser.records(in: bad).first?.checksumMatches ?? true)
-        XCTAssertTrue(Self.segbLiveEvents(bad).isEmpty)
-        XCTAssertTrue(Self.libraryLiveEvents(bad).isEmpty)
+        #expect(!(SEGBParser.records(in: bad).first?.checksumMatches ?? true))
+        #expect(Self.segbLiveEvents(bad).isEmpty)
+        #expect(Self.libraryLiveEvents(bad).isEmpty)
     }
 
-    func testMinimalDecoderAndLibraryBothHandleATruncatedFile() throws {
+    @Test func testMinimalDecoderAndLibraryBothHandleATruncatedFile() throws {
         let file = SEGBWriter.file([
             (.written, at(9).timeIntervalSinceReferenceDate,
              SEGBWriter.screenTimePayload(bundleID: "com.example.Editor", date: at(9), starting: true)),
         ])
         let truncated = Data(file.prefix(40))
-        XCTAssertEqual(Self.segbLiveEvents(truncated), Self.libraryLiveEvents(truncated))
-        XCTAssertTrue(Self.segbLiveEvents(truncated).isEmpty)
-        XCTAssertTrue(Self.libraryLiveEvents(truncated).isEmpty)
-        XCTAssertTrue(Self.segbLiveEvents(Data()).isEmpty)
-        XCTAssertTrue(Self.libraryLiveEvents(Data()).isEmpty)
-        XCTAssertTrue(Self.segbLiveEvents(Data("not a segb file at all, no.......".utf8)).isEmpty)
-        XCTAssertTrue(Self.libraryLiveEvents(Data("not a segb file at all, no.......".utf8)).isEmpty)
+        #expect(Self.segbLiveEvents(truncated) == Self.libraryLiveEvents(truncated))
+        #expect(Self.segbLiveEvents(truncated).isEmpty)
+        #expect(Self.libraryLiveEvents(truncated).isEmpty)
+        #expect(Self.segbLiveEvents(Data()).isEmpty)
+        #expect(Self.libraryLiveEvents(Data()).isEmpty)
+        #expect(Self.segbLiveEvents(Data("not a segb file at all, no.......".utf8)).isEmpty)
+        #expect(Self.libraryLiveEvents(Data("not a segb file at all, no.......".utf8)).isEmpty)
     }
 
-    func testReaderAgreesWithTheMinimalDecoderOnGeneratedBiomeFile() throws {
+    @Test func testReaderAgreesWithTheMinimalDecoderOnGeneratedBiomeFile() throws {
         let fixture = try makeFixture()
         let entries: [(state: SEGBEntryState, stamp: Double, payload: Data)] = [
             (.written, at(9).timeIntervalSinceReferenceDate,
@@ -203,11 +205,11 @@ final class SEGBComparisonTests: MacUsageTestCase {
         ]
         let url = try fixture.writeBiome(entries: entries)
         let data = try Data(contentsOf: url)
-        XCTAssertEqual(Self.segbLiveEvents(data), Self.libraryLiveEvents(data))
+        #expect(Self.segbLiveEvents(data) == Self.libraryLiveEvents(data))
         let result = try AppUsageReader().read(DateInterval(start: at(8), end: at(10)),
                                                context: testContext(home: fixture.home))
         let focus = result.evidence.filter { $0.app != Evidence.usageRecorded }
-        XCTAssertEqual(focus.count, 1)
-        XCTAssertEqual(focus.first?.app, "com.example.Editor")
+        #expect(focus.count == 1)
+        #expect(focus.first?.app == "com.example.Editor")
     }
 }

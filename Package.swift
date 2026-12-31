@@ -39,5 +39,6 @@ let package = Package(
     ] + modules.flatMap { name -> [Target] in
         [.target(name: name, dependencies: dependencies(name)),
          .testTarget(name: name + "Tests", dependencies: [core, .init(stringLiteral: name)])]
-    }
+    },
+    swiftLanguageModes: [.v6]
 )
