@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/work-hours/setup-file.schema.json",
+  "title": "Work Hours setup file",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "version": { "type": "integer", "enum": [1] },
+    "me": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "projects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/project" }
+    },
+    "codes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/code" }
+    },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "sources": { "$ref": "#/$defs/sources" }
+  },
+  "$defs": {
+    "project": {
+      "type": "object",
+      "required": ["name", "patterns"],
+      "properties": {
+        "name": { "type": "string" },
+        "patterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": ["code", "name"],
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "details": { "type": "string" },
+        "projects": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "active": { "type": "boolean" }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["id", "name", "match"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "action": { "type": "string", "enum": ["assign", "exclude"] },
+        "match": {
+          "type": "object",
+          "required": ["projects"],
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "when": { "$ref": "#/$defs/window" },
+        "assign": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/step" }
+        },
+        "leftover": { "type": "string", "enum": ["ignore", "review", "nextRule"] },
+        "outsideWindow": { "type": "string", "enum": ["ignore", "review", "nextRule"] },
+        "sourceText": { "type": ["string", "null"] }
+      }
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }
+        },
+        "from": { "type": ["string", "null"] },
+        "to": { "type": ["string", "null"] }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string" },
+        "maxHoursPerDay": { "type": ["number", "null"] }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "properties": {
+        "off": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "codeFolders": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "workday": { "$ref": "#/$defs/workday" },
+        "transcripts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/transcript" }
+        },
+        "timelines": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/timeline" }
+        },
+        "documents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/document" }
+        }
+      }
+    },
+    "workday": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }
+        },
+        "from": { "type": ["string", "null"] },
+        "to": { "type": ["string", "null"] }
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "required": ["name", "path"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "dateField": { "type": ["string", "null"] },
+        "titleField": { "type": ["string", "null"] },
+        "idField": { "type": ["string", "null"] }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "required": ["name", "path", "heading"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "heading": { "type": "string" },
+        "counts": { "type": "string", "enum": ["attended", "planned"] },
+        "projectFields": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "meetingWords": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "noteWords": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "skipWords": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "dateField": { "type": ["string", "null"] }
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["name", "path"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "types": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "skipFolders": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "sharedFolders": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+[Unit]
+Description=Work Hours sync service
+Documentation=file:/opt/work-hours/server/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hours
+Group=hours
+StateDirectory=hours
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/work-hours/server/hours_server.py --db /var/lib/hours/hours.db --token-file /etc/hours/token --host 127.0.0.1 --port 8787
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/hours
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,68 @@
+# Work Hours
+
+A macOS menu bar app that works out your hours per project from evidence already on your Mac.
+
+## Install
+
+Requirements: macOS 15 or later and the Xcode command line tools (Swift 6).
+
+### Build and sign
+
+```sh
+./packaging/build.sh
+```
+
+This makes a release build of `WorkHoursApp`, draws the app icon (a clock face) with
+`packaging/make-icon.swift`, assembles `dist/Work Hours.app` (bundle ID `com.dpalfery.workhours`,
+`LSUIElement`, minimum macOS 15) and signs it with the "Developer ID Application" identity for team
+`J2UNNQ466J`, hardened runtime and a timestamp. The version comes from `VERSION`, or from `git describe` when that file is absent.
+
+The bundle ID and signing identity stay the same across updates, so once you grant Full Disk Access
+in System Settings > Privacy & Security > Full Disk Access the permission is kept after updating.
+
+The first time, macOS asks to use the signing key: enter your login password and choose **Always Allow**.
+Until then `build.sh` waits. To sign with another certificate, set `WORKHOURS_SIGN_IDENTITY`. The personal
+Mac uses its Apple Development certificate; keep using the same one there, or macOS asks for Full Disk
+Access again:
+
+```sh
+WORKHOURS_SIGN_IDENTITY=$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}') ./packaging/build.sh
+```
+
+### Install
+
+```sh
+./packaging/install.sh
+```
+
+It quits the running copy, stages the new app next to `~/Applications/Work Hours.app`, verifies it
+with `codesign --verify --strict`, swaps it into place in one step (keeping the old copy until the
+new one verifies), removes the old copy and starts the app. It never touches
+`~/Library/Application Support/WorkHours`. Options: `--target DIR` installs into another folder,
+`--source APP` installs a different bundle, and `--no-start` skips launching it.
+
+### Notarize
+
+On a Mac with notary credentials (for example the Contoso Mac):
+
+```sh
+./packaging/notarize.sh --profile workhours-notary
+```
+
+The script submits `dist/Work Hours.app` with the named `notarytool` keychain profile, staples the
+ticket and writes `dist/WorkHours.zip`. If the profile does not exist it stops and prints the
+`xcrun notarytool store-credentials` command to create it. Credentials stay in the keychain and are
+never stored in this repository.
+
+## Setup
+
+- [Setting up Work Hours by hand](docs/setup.md): every key and its default, worked examples, and how to fix problems.
+- [Setup file JSON Schema](docs/setup-file.schema.json): the machine-readable shape of the setup file.
+- [Let an AI assistant write your setup file](docs/setup-with-ai.md): what to paste, what it will ask and read, and how to import the result.
+- [Work Hours setup skill](docs/skills/work-hours-setup/SKILL.md): the instruction file for an assistant that uses only a shell.
+
+What is planned and where it stands: [docs/features](docs/features/README.md).
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

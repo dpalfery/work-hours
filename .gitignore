@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+local/
+worktrees/
+__pycache__/
+*.xcodeproj
+.DS_Store
+dist/
+.agent_scratchpad/

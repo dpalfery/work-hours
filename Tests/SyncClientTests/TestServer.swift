@@ -1,0 +1,152 @@
+import Darwin
+import Foundation
+
+func freeLocalPort() throws -> Int {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw NSError(domain: "test", code: 1) }
+    defer { close(fd) }
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = 0
+    address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+    let bound = withUnsafePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sock in
+            bind(fd, sock, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    guard bound == 0 else { throw NSError(domain: "test", code: 2) }
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let named = withUnsafeMutablePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sock in
+            getsockname(fd, sock, &length)
+        }
+    }
+    guard named == 0 else { throw NSError(domain: "test", code: 3) }
+    return Int(UInt16(bigEndian: address.sin_port))
+}
+
+final class RunningServer {
+    let process: Process
+    let port: Int
+    let dbPath: String
+    let tokenPath: String
+    let token: String
+
+    var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
+
+    init(port: Int, token: String, tempDir: URL, name: String) throws {
+        self.port = port
+        self.token = token
+        let dbPath = tempDir.appendingPathComponent("\(name).db").path
+        let tokenPath = tempDir.appendingPathComponent("\(name).token").path
+        self.dbPath = dbPath
+        self.tokenPath = tokenPath
+        try Data(token.utf8).write(to: URL(fileURLWithPath: tokenPath))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenPath)
+
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [serverPath, "--db", dbPath, "--host", "127.0.0.1",
+                             "--port", String(port), "--token-file", tokenPath]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        self.process = process
+    }
+
+    func waitUntilReady() async throws {
+        let request = URLRequest(url: url.appendingPathComponent("v1/health"), timeoutInterval: 1)
+        for _ in 0..<250 {
+            if !process.isRunning, process.terminationStatus != 0 {
+                throw NSError(domain: "test", code: Int(process.terminationStatus),
+                              userInfo: [NSLocalizedDescriptionKey: "server exited early"])
+            }
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               let http = response as? HTTPURLResponse, http.statusCode == 200,
+               String(decoding: data, as: UTF8.self).contains("true") {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        throw NSError(domain: "test", code: 4, userInfo: [NSLocalizedDescriptionKey: "server not ready"])
+    }
+
+    func stop() {
+        guard process.isRunning else { return }
+        process.terminate()
+        process.waitUntilExit()
+    }
+
+    deinit {
+        stop()
+    }
+}
+
+final class RecordingState: @unchecked Sendable {
+    static let shared = RecordingState()
+    private let lock = NSLock()
+    private var bodies: [Data] = []
+
+    func record(_ body: Data) {
+        lock.lock(); bodies.append(body); lock.unlock()
+    }
+
+    var recordedBodies: [Data] {
+        lock.lock(); defer { lock.unlock() }; return bodies
+    }
+
+    func clear() {
+        lock.lock(); bodies.removeAll(); lock.unlock()
+    }
+}
+
+private final class RecordingProtocolBox: @unchecked Sendable {
+    weak var value: RecordingURLProtocol?
+}
+
+/// Records request bodies, then forwards the request to the real local service.
+final class RecordingURLProtocol: URLProtocol {
+    private var forwardTask: URLSessionDataTask?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let body = RequestBody.read(request)
+        RecordingState.shared.record(body)
+        var forward = request
+        forward.httpBody = body
+        let box = RecordingProtocolBox()
+        box.value = self
+        let task = URLSession.shared.dataTask(with: forward) { data, response, error in
+            guard let self = box.value else { return }
+            if let error {
+                self.client?.urlProtocol(self, didFailWithError: error)
+                return
+            }
+            guard let response else {
+                self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if let data { self.client?.urlProtocol(self, didLoad: data) }
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+        self.forwardTask = task
+        task.resume()
+    }
+
+    override func stopLoading() {
+        forwardTask?.cancel()
+    }
+}
+
+func recordingSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RecordingURLProtocol.self]
+    return URLSession(configuration: configuration)
+}
