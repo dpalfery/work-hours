@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Tests/SyncClientTests/TestServer.swift spawns the sync server
       # via `uv run python`, so uv must be present on the runner.
@@ -43,7 +45,10 @@ jobs:
         run: swift test
 
       - name: Shell syntax
-        run: zsh -n packaging/build.sh packaging/install.sh packaging/notarize.sh
+        run: |
+          for script in packaging/*.sh; do
+            zsh -n "$script"
+          done
 
   server:
     name: Server tests
@@ -54,6 +59,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
@@ -83,6 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # full history: secrets must not hide in old commits
+          persist-credentials: false
 
       - name: Scan history and tree
         uses: gitleaks/gitleaks-action@bcfb9cce635345aac9996cedc19b2de8e01b894f # v3.0.0
@@ -98,6 +106,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
@@ -116,6 +126,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2

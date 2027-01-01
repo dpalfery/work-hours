@@ -44,7 +44,7 @@ review:
       run: ['uv', 'run', 'python', '-m', 'unittest', 'discover', '-s', 'server', '-p', 'test_*.py']
       full-suite: true
     - id: shell-syntax
-      run: ['zsh', '-n', 'packaging/build.sh', 'packaging/install.sh', 'packaging/notarize.sh']
+      run: ['zsh', '-c', 'for script in packaging/*.sh; do zsh -n "$script" || exit 1; done']
   task-gates:
     swift-dev:
       - id: swift-build
@@ -60,7 +60,7 @@ review:
     shell-dev:
       - id: shell-syntax
         include: ['**/*.sh']
-        run: ['bash', '-n', '{changed}']
+        run: ['zsh', '-n', '{changed}']
 
 # Additions to the configuration registry rendered into AGENTS.md. Everything
 # 'docs init' creates is already published; name only what is yours.

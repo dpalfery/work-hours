@@ -17,14 +17,12 @@
         "KYBER_WEAVE_REPO_ROOT": "."
       }
     },
-    "servers": {
-      "xcode": {
-        "type": "local",
-        "command": [
-          "xcrun",
-          "mcpbridge"
-        ]
-      }
+    "xcode": {
+      "type": "local",
+      "command": [
+        "xcrun",
+        "mcpbridge"
+      ]
     }
   }
 }
