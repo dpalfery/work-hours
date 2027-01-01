@@ -51,7 +51,7 @@ reset_env() {
         FIXTURE_STAPLE_FAIL FIXTURE_VALIDATE_FAIL FIXTURE_DITTO_FAIL \
         FIXTURE_FAIL_VERIFY FIXTURE_FAIL_HELPER_VERIFY FIXTURE_BUILD_LOG \
         FIXTURE_CALL_LOG FIXTURE_MISSING_HELPER FIXTURE_EXTRA_BAD_REQ \
-        FIXTURE_EXTRA_TEAM_DVV 2>/dev/null || true
+        FIXTURE_EXTRA_TEAM_DVV FIXTURE_RACE_OUTPUT 2>/dev/null || true
 }
 
 # ---- boundary doubles -----------------------------------------------------
@@ -247,7 +247,17 @@ fi
 exec /usr/bin/ditto "$@"
 DOUBLE
 
-chmod +x "$BIN/codesign" "$BIN/lipo" "$BIN/xcrun" "$BIN/ditto"
+cat > "$BIN/mv" <<'DOUBLE'
+#!/bin/zsh
+set -euo pipefail
+if [[ -n "${FIXTURE_RACE_OUTPUT:-}" && "${1:-}" == "-n" && ! -e "$FIXTURE_RACE_OUTPUT" ]]; then
+    mkdir -p "$FIXTURE_RACE_OUTPUT"
+    print -- "keep" > "$FIXTURE_RACE_OUTPUT/sentinel"
+fi
+exec /bin/mv "$@"
+DOUBLE
+
+chmod +x "$BIN/codesign" "$BIN/lipo" "$BIN/xcrun" "$BIN/ditto" "$BIN/mv"
 
 # ---- scratch checkout -----------------------------------------------------
 
@@ -744,6 +754,42 @@ leaves_no_artifact_on_failure() {
     done
 }
 
+publish_lock_and_race_guards() {
+    reset_env
+    local repo="$TMP/checkouts/guards"
+    create_checkout "$repo" "0.2.0"
+    local sha="$(git -C "$repo" rev-parse HEAD)"
+    local parent="$TMP/out-guards"
+    mkdir -p "$parent"
+
+    # A contender that cannot take the lock leaves the holder's lock and its
+    # already published zip untouched.
+    mkdir -p "$repo/.build/release-prepare.lock" "$repo/dist"
+    print -- "holder zip" > "$repo/dist/WorkHours.zip"
+    local rc=0 output
+    output="$(run_release_capture "$repo" --commit "$sha" --version 0.2.0 --previous-build 100 --target-arch arm64 --output "$parent/release-locked")" || rc=$?
+    expect_fail "release lock contention" "preflight" "$output" "$rc"
+    [[ -d "$repo/.build/release-prepare.lock" ]] || fail "contender removed holder lock"
+    assert_eq "$(cat "$repo/dist/WorkHours.zip")" "holder zip" "contender removed holder published zip"
+    rmdir "$repo/.build/release-prepare.lock"
+    rm -f "$repo/dist/WorkHours.zip"
+
+    # A directory appearing at $OUTPUT between the pre-check and the move is
+    # detected; the existing output stays untouched and our stage is cleaned.
+    local out="$parent/release-race"
+    export FIXTURE_RACE_OUTPUT="$out"
+    rc=0
+    output="$(run_release_capture "$repo" --commit "$sha" --version 0.2.0 --previous-build 100 --target-arch arm64 --output "$out")" || rc=$?
+    unset FIXTURE_RACE_OUTPUT
+    expect_fail "release publish race" "publish" "$output" "$rc"
+    assert_eq "$(cat "$out/sentinel")" "keep" "race-created output sentinel"
+    assert_absent "$out/release.txt" "race-created output did not receive manifest"
+    assert_eq "$(find "$out" -mindepth 1 -maxdepth 1 -print | wc -l | tr -d ' ')" "1" "race-created output untouched"
+    local leftovers
+    leftovers="$(find "$out" -maxdepth 1 -name '.release*.stage.*' -print)"
+    assert_eq "$leftovers" "" "nested stage cleaned after publish race"
+}
+
 # ---- runner ---------------------------------------------------------------
 
 syntax_ok=1
@@ -778,8 +824,9 @@ run_case publishes_only_stapled_artifact
 run_case refuses_unqualified_inputs
 run_case rejects_release_identity_mismatch
 run_case leaves_no_artifact_on_failure
+run_case publish_lock_and_race_guards
 
-TOTAL_CASES=4
+TOTAL_CASES=5
 print -- "Tests: $FAILED failed, $TOTAL_CASES total"
 if (( FAILED > 0 || syntax_ok == 0 )); then
     print -u2 -- "FAILED: $FAILED test case(s); zsh syntax ok=$syntax_ok"

@@ -156,6 +156,26 @@ validate_zip_paths() {
             die "archive: WorkHours.zip must contain one root $APP_NAME.app"
     done
 
+    # Inspect Unix entry types before extraction: only regular files and
+    # directories are allowed, so a symlink entry cannot be materialized or
+    # traversed by the extractor.
+    local listing line
+    if ! listing="$(unzip -Z "$zip_path" 2>/dev/null)"; then
+        die "archive: cannot read WorkHours.zip entry types"
+    fi
+    typeset -a ENTRY_TYPE_LINES
+    ENTRY_TYPE_LINES=("${(@f)listing}")
+    for line in "${ENTRY_TYPE_LINES[@]}"; do
+        [[ -n "$line" ]] || continue
+        [[ "$line" == Archive:* || "$line" == "Zip file size:"* ]] && continue
+        [[ "$line" =~ '^[0-9]+ files?, ' ]] && continue
+        case "${line[1]}" in
+            -|d) ;;
+            l) die "archive: WorkHours.zip contains a symbolic link" ;;
+            *) die "archive: WorkHours.zip contains a non-regular entry" ;;
+        esac
+    done
+
     for required in \
         "$APP_NAME.app/Contents/Info.plist" \
         "$APP_NAME.app/Contents/MacOS/WorkHoursApp" \

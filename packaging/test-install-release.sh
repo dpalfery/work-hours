@@ -55,11 +55,27 @@ assert_fails() {
     (( rc != 0 )) || fail "$desc: expected nonzero exit, got 0: $output"
 }
 
+assert_curl_flags_log() {
+    local log="$1" desc="$2" call
+    [[ -s "$log" ]] || fail "$desc: expected recorded curl invocations in $log"
+    while IFS= read -r call; do
+        assert_contains "$call" "--disable" "$desc: curl disables .curlrc"
+        assert_contains "$call" "--proto =https" "$desc: curl restricts protocol to HTTPS"
+        assert_contains "$call" "--proto-redir =https" "$desc: curl restricts redirects to HTTPS"
+        assert_contains "$call" "--no-location" "$desc: curl does not follow redirects automatically"
+        assert_contains "$call" "--max-redirs 0" "$desc: curl limits redirects to zero"
+    done < "$log"
+}
+
 # ---- boundary doubles (test subprocesses only) ----------------------------
 
 cat > "$BIN/curl" <<'DOUBLE'
 #!/bin/zsh
 set -euo pipefail
+
+if [[ -n "${FIXTURE_CURL_ARGS_LOG:-}" ]]; then
+    print -r -- "$*" >> "$FIXTURE_CURL_ARGS_LOG"
+fi
 
 out=""
 url=""
@@ -667,12 +683,13 @@ installs_verified_assets() {
     # downloader and installer subprocesses.
     local target="$TMP/cross/target"
     local reqlog="$TMP/cross/requests-direct.log"
+    local arglog="$TMP/cross/curl-args-direct.log"
     local zshlog="$TMP/cross/zsh-direct.log"
     mkdir -p "$target"
     local output rc=0
     output="$(env PATH="$BIN:$PATH" HOME="$home" \
         FIXTURE_TRANSPORT_DIR="$SHARED_RELEASE" FIXTURE_CURL_SCENARIO="direct" \
-        FIXTURE_REQUEST_LOG="$reqlog" FIXTURE_ZSH_LOG="$zshlog" \
+        FIXTURE_REQUEST_LOG="$reqlog" FIXTURE_CURL_ARGS_LOG="$arglog" FIXTURE_ZSH_LOG="$zshlog" \
         FIXTURE_INSTALL_TARGET="$target" \
         /bin/zsh "$ROOT/packaging/curl-install-recipe.sh" \
         "v0.2.0" "$BOOTSTRAP_SHA" "$ZIP_SHA" "$INSTALLER_SHA" 2>&1)" || rc=$?
@@ -688,6 +705,7 @@ installs_verified_assets() {
     assert_contains "$(cat "$reqlog")" "/v0.2.0/WorkHours.zip" "downloader requested ZIP asset"
     assert_contains "$(cat "$reqlog")" "/v0.2.0/install.sh" "downloader requested installer asset"
     assert_not_contains "$(cat "$reqlog")" "release.txt" "release.txt is never downloaded"
+    assert_curl_flags_log "$arglog" "direct recipe"
     local zlog
     zlog="$(cat "$zshlog")"
     assert_contains "$zlog" "--first-release" "downloader invoked installer in first-release mode"
@@ -699,11 +717,13 @@ installs_verified_assets() {
     # downloader byte-for-byte.
     local target_redirect="$TMP/cross/target-redirect"
     local reqlog_redirect="$TMP/cross/requests-redirect.log"
+    local arglog_redirect="$TMP/cross/curl-args-redirect.log"
     mkdir -p "$target_redirect"
     rc=0
     output="$(env PATH="$BIN:$PATH" HOME="$home" \
         FIXTURE_TRANSPORT_DIR="$SHARED_RELEASE" FIXTURE_CURL_SCENARIO="redirect" \
-        FIXTURE_REQUEST_LOG="$reqlog_redirect" FIXTURE_ZSH_LOG="$zshlog" \
+        FIXTURE_REQUEST_LOG="$reqlog_redirect" FIXTURE_CURL_ARGS_LOG="$arglog_redirect" \
+        FIXTURE_ZSH_LOG="$zshlog" \
         FIXTURE_INSTALL_TARGET="$target_redirect" \
         /bin/zsh "$SHARED_RELEASE/install-release.sh" \
         "--release-url=$release_url" \
@@ -714,6 +734,7 @@ installs_verified_assets() {
         "redirect-path installed app payload"
     assert_eq "$(grep -c '^https://release-assets.githubusercontent.com/' "$reqlog_redirect")" \
         "2" "one approved redirect hop per downloaded asset"
+    assert_curl_flags_log "$arglog_redirect" "redirect install-release"
 
     # Recipe itself also accepts the approved one-hop redirect for the bootstrap.
     local target_recipe_redirect="$TMP/cross/target-recipe-redirect"
@@ -970,7 +991,7 @@ rejects_invalid_bundle() {
 
     # Through install-release: invalid ZIP layouts and bundle properties.
     local zip_case
-    for zip_case in missing-helper extra-root only-other-root unsafe-path; do
+    for zip_case in missing-helper extra-root only-other-root unsafe-path symlink; do
         local tdir="$dir/zip-$zip_case"
         mkdir -p "$tdir"
         /bin/cp "$SHARED_RELEASE/WorkHours.zip" "$tdir/WorkHours.zip"
@@ -1005,6 +1026,16 @@ with zipfile.ZipFile(sys.argv[1], "a") as z:
     z.writestr("../evil.txt", "evil\n")
 PY
                 ;;
+            symlink)
+                # Append a symlink entry with Unix symlink mode bits.
+                python3 - "$tdir/WorkHours.zip" <<'PY'
+import stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "a") as z:
+    info = zipfile.ZipInfo("Work Hours.app/Contents/evil-link")
+    info.external_attr = (stat.S_IFLNK | 0o777) << 16
+    z.writestr(info, "/etc/passwd")
+PY
+                ;;
         esac
         local tzip_sha
         tzip_sha="$(shasum -a 256 "$tdir/WorkHours.zip" | awk '{print $1}')"
@@ -1022,11 +1053,14 @@ PY
         if [[ "$zip_case" == "unsafe-path" ]]; then
             assert_contains "$output" "unsafe path" "unsafe-path case fails on the unsafe-path check, not a missing entry"
         fi
+        if [[ "$zip_case" == "symlink" ]]; then
+            assert_contains "$output" "symbolic link" "symlink case fails before extraction on entry type"
+        fi
         assert_eq "$(find "$mtarget" -mindepth 1 -print)" "" "invalid ZIP $zip_case left destination untouched"
     done
 
     local property_case
-    for property_case in app-verify helper-verify signer team req-team plist-id helper-id app-arch helper-arch spctl-rejected spctl-unnotarized spctl-nonzero; do
+    for property_case in app-verify helper-verify signer team req-team plist-id helper-id app-arch helper-arch spctl-rejected spctl-unnotarized spctl-rejected-zero; do
         local envs=(
             PATH="$BIN:$PATH"
             FIXTURE_TRANSPORT_DIR="$SHARED_RELEASE"
@@ -1045,7 +1079,7 @@ PY
             helper-arch) envs+=(FIXTURE_HELPER_ARCHS=x86_64) ;;
             spctl-rejected) envs+=(FIXTURE_FAIL_SPCTL=1) ;;
             spctl-unnotarized) envs+=(FIXTURE_SPCTL_SOURCE="Developer ID") ;;
-            spctl-nonzero) envs+=(FIXTURE_FAIL_SPCTL=rejected-zero) ;;
+            spctl-rejected-zero) envs+=(FIXTURE_FAIL_SPCTL=rejected-zero) ;;
         esac
         rc=0
         output="$(env "${envs[@]}" \

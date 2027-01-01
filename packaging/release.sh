@@ -64,7 +64,7 @@ cleanup() {
     if [[ -n "${LOCK_DIR:-}" && -d "${LOCK_DIR:-}" ]]; then
         rmdir "${LOCK_DIR:?}" 2>/dev/null || true
     fi
-    if (( rc != 0 )); then
+    if (( rc != 0 )) && [[ -n "${LOCK_DIR:-}" ]]; then
         if [[ -L "$FINAL_ZIP" || -d "$FINAL_ZIP" ]]; then
             :
         elif [[ -e "$FINAL_ZIP" ]]; then
@@ -221,10 +221,11 @@ fi
 
 # Serialize preparation per checkout because the legacy build writes fixed dist paths.
 mkdir -p "$ROOT/.build"
-LOCK_DIR="$ROOT/.build/release-prepare.lock"
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+lock_candidate="$ROOT/.build/release-prepare.lock"
+if ! mkdir "$lock_candidate" 2>/dev/null; then
     die "preflight: another release preparation is already running in this checkout"
 fi
+LOCK_DIR="$lock_candidate"
 
 # ---- build and checks -----------------------------------------------------
 
@@ -424,7 +425,17 @@ fi
 if ! mv -n "$STAGE" "$OUTPUT"; then
     die "publish: failed to publish output directory $OUTPUT"
 fi
-if [[ -d "$STAGE" ]]; then
+if [[ -e "$STAGE" || -L "$STAGE" ]]; then
+    die "publish: output appeared before publish: $OUTPUT"
+fi
+# If a directory appeared at $OUTPUT after the pre-check, mv can move the
+# stage inside it. Verify the manifest landed at the output root and clean
+# up our own stage if it was nested.
+if [[ ! -f "$OUTPUT/release.txt" || -L "$OUTPUT/release.txt" ]]; then
+    nested="$OUTPUT/${STAGE:t}"
+    if [[ -d "$nested" && ! -L "$nested" ]]; then
+        rm -rf "${nested:?}" 2>/dev/null || true
+    fi
     die "publish: output appeared before publish: $OUTPUT"
 fi
 STAGE=""
