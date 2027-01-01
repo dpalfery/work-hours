@@ -8,8 +8,7 @@ author: dpalfery
 targets:
   - agent-skills
 dependencies:
-  apm:
-    - dpalfery/kyber-weave
+  apm: []
   mcp: []
 includes: auto
 scripts: {}
