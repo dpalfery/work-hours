@@ -996,15 +996,14 @@ rejects_invalid_bundle() {
                 ( cd "$rebuild" && /usr/bin/ditto -c -k --keepParent "Other.app" "$tdir/WorkHours.zip" )
                 ;;
             unsafe-path)
-                local unsafe="$dir/unsafe-src"
-                /bin/rm -rf "$unsafe"
-                mkdir -p "$unsafe"
-                /bin/cp -R "$SHARED_RELEASE" "$unsafe/release" 2>/dev/null || true
-                mkdir -p "$unsafe/work"
-                ( cd "$unsafe/work" && unzip -q "$SHARED_RELEASE/WorkHours.zip" )
-                print -- evil > "$unsafe/work/evil.txt"
-                /bin/rm -f "$tdir/WorkHours.zip"
-                ( cd "$unsafe/work" && /usr/bin/zip -q "$tdir/WorkHours.zip" "Work Hours.app" "../evil.txt" ) >/dev/null 2>&1 || true
+                # Keep the valid shared ZIP, then append a `../` entry.
+                # /usr/bin/zip drops `../` names, so python zipfile is
+                # required for the unsafe-path check to be exercised.
+                python3 - "$tdir/WorkHours.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "a") as z:
+    z.writestr("../evil.txt", "evil\n")
+PY
                 ;;
         esac
         local tzip_sha
@@ -1020,6 +1019,9 @@ rejects_invalid_bundle() {
             --release-url "$release_url" --zip-sha256 "$tzip_sha" \
             --installer-sha256 "$tinstaller_sha" 2>&1)" || rc=$?
         assert_fails "invalid ZIP $zip_case" "$rc" "$output"
+        if [[ "$zip_case" == "unsafe-path" ]]; then
+            assert_contains "$output" "unsafe path" "unsafe-path case fails on the unsafe-path check, not a missing entry"
+        fi
         assert_eq "$(find "$mtarget" -mindepth 1 -print)" "" "invalid ZIP $zip_case left destination untouched"
     done
 

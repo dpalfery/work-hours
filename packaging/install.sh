@@ -253,11 +253,17 @@ install_first_release() {
     FIRST_RELEASE_DEST="$dest"
     verify_bundle_strict "$dest" "installed bundle"
     VERIFY_INSTALLED=0
+    # Installation is now verified; a launch failure below is not a
+    # verification failure and must not trigger the unconfirmed message.
+    FIRST_RELEASE_REPORTED=1
 
     print -- "Installed $dest"
     if (( START_APP )); then
-        open "$dest"
-        print -- "Started Work Hours"
+        if ! open "$dest"; then
+            print -u2 -- "warning: first-release: bundle installed and verified at $dest, but could not be launched"
+        else
+            print -- "Started Work Hours"
+        fi
     else
         print -- "Skipped starting Work Hours (--no-start)"
     fi

@@ -92,7 +92,11 @@ verify_developer_id() {
     if ! codesign --verify --strict "$app_path" >/dev/null 2>&1; then
         die "notarize: $context at $app_path does not pass codesign --verify --strict"
     fi
-    if ! codesign -dvv "$app_path" 2>&1 | grep -q '^Authority=Developer ID Application:'; then
+    local dvv
+    if ! dvv="$(codesign -dvv "$app_path" 2>&1)"; then
+        die "notarize: could not read the signature of $context at $app_path"
+    fi
+    if ! print -r -- "$dvv" | grep -q '^Authority=Developer ID Application:'; then
         die "notarize: $context is not signed with a Developer ID certificate, which Apple requires (rebuild with packaging/build.sh)"
     fi
 }
