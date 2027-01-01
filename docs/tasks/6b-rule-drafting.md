@@ -1,3 +1,15 @@
+---
+id: tasks/6b-rule-drafting
+title: "Task 6b: turn a sentence into a rule"
+doc-type: plan
+status: superseded
+component: RuleDrafting
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 6b: turn a sentence into a rule
 
 Folder: `Sources/RuleDrafting`, `Tests/RuleDraftingTests`. You may add the `HoursEngine` dependency for this module in `Package.swift` (for `RuleValidator`); change nothing else there.

@@ -52,6 +52,7 @@ struct MenuBarLabel: View {
 struct MenuContentView: View {
     let environment: AppEnvironment
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if let error = environment.storeErrorMessage {
@@ -93,7 +94,7 @@ struct MenuContentView: View {
                 }
                 .disabled(model.isRunning || !model.canRead)
                 Button("Settings…") {
-                    openWindow(id: "settings")
+                    openSettings()
                     NSApplication.shared.activate()
                 }
                 Button("Quit") { NSApplication.shared.terminate(nil) }

@@ -1,8 +1,9 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import SessionReaders
 
-final class SessionReadersTests: XCTestCase {
+final class SessionReadersTests {
     private var root: URL = FileManager.default.temporaryDirectory
     private let fm = FileManager.default
     private let matcher = ProjectMatcher([
@@ -11,12 +12,14 @@ final class SessionReadersTests: XCTestCase {
     ])
     private let startEpoch: TimeInterval = 1_767_225_600 // 2026-01-01T00:00:00Z
 
-    override func setUpWithError() throws {
+    init() throws {
+
         root = fm.temporaryDirectory.appending(path: "session-readers-\(UUID().uuidString)", directoryHint: .isDirectory)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         try? fm.removeItem(at: root)
     }
 
@@ -81,7 +84,7 @@ final class SessionReadersTests: XCTestCase {
         process.waitUntilExit()
         if process.terminationStatus != 0 {
             let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
-            XCTFail("sqlite3 failed: \(String(decoding: data, as: UTF8.self))")
+            Issue.record("sqlite3 failed: \(String(decoding: data, as: UTF8.self))")
         }
         return url
     }
@@ -96,7 +99,7 @@ final class SessionReadersTests: XCTestCase {
 
     // MARK: - Claude
 
-    func testClaudeTypedAgainstAutomatedAndCollapse() throws {
+    @Test func testClaudeTypedAgainstAutomatedAndCollapse() throws {
         let lines = [
             try jsonLine([
                 "type": "user", "uuid": "u1", "timestamp": iso(at(60)),
@@ -129,26 +132,26 @@ final class SessionReadersTests: XCTestCase {
         let result = try ClaudeReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundPrompts.count, 2)
-        XCTAssertEqual(foundAgents.count, 2)
-        XCTAssertEqual(result.evidence.count, 4)
-        XCTAssertTrue(result.warnings.isEmpty)
+        #expect(foundPrompts.count == 2)
+        #expect(foundAgents.count == 2)
+        #expect(result.evidence.count == 4)
+        #expect(result.warnings.isEmpty)
 
-        XCTAssertEqual(foundPrompts[0].id, Evidence.id(.prompt, "claude", "u1", "mac-test"))
-        XCTAssertEqual(foundPrompts[0].start, at(60))
-        XCTAssertEqual(foundPrompts[0].project, "Alpha")
-        XCTAssertEqual(foundPrompts[0].machine, "mac-test")
-        XCTAssertEqual(foundPrompts[0].localDetail, "Fix the alpha build")
-        XCTAssertEqual(foundPrompts[1].id, Evidence.id(.prompt, "claude", "u3", "mac-test"))
-        XCTAssertEqual(foundPrompts[1].start, at(360))
-        XCTAssertEqual(foundPrompts[1].localDetail, String(repeating: "x", count: 80))
+        #expect(foundPrompts[0].id == Evidence.id(.prompt, "claude", "u1", "mac-test"))
+        #expect(foundPrompts[0].start == at(60))
+        #expect(foundPrompts[0].project == "Alpha")
+        #expect(foundPrompts[0].machine == "mac-test")
+        #expect(foundPrompts[0].localDetail == "Fix the alpha build")
+        #expect(foundPrompts[1].id == Evidence.id(.prompt, "claude", "u3", "mac-test"))
+        #expect(foundPrompts[1].start == at(360))
+        #expect(foundPrompts[1].localDetail == String(repeating: "x", count: 80))
 
-        XCTAssertEqual(foundAgents.map(\.start), [at(0), at(300)])
-        XCTAssertEqual(foundAgents.map(\.project), ["Alpha", "Alpha"])
-        XCTAssertTrue(foundAgents.allSatisfy { $0.localDetail == nil })
+        #expect(foundAgents.map(\.start) == [at(0), at(300)])
+        #expect(foundAgents.map(\.project) == ["Alpha", "Alpha"])
+        #expect(foundAgents.allSatisfy { $0.localDetail == nil })
     }
 
-    func testClaudeTimerMarkedHumanIsNotTyped() throws {
+    @Test func testClaudeTimerMarkedHumanIsNotTyped() throws {
         func line(_ uuid: String, _ text: String, at seconds: TimeInterval) throws -> String {
             try jsonLine(["type": "user", "uuid": uuid, "timestamp": iso(at(seconds)), "cwd": "/Users/dev/git/alpha",
                           "origin": ["kind": "human"], "message": ["role": "user", "content": text]])
@@ -158,10 +161,10 @@ final class SessionReadersTests: XCTestCase {
             try line("real", "<system-reminder>note</system-reminder> Fix it", at: 120),
         ])
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).map(\.id), [Evidence.id(.prompt, "claude", "real", "mac-test")])
+        #expect(prompts(result.evidence).map(\.id) == [Evidence.id(.prompt, "claude", "real", "mac-test")])
     }
 
-    func testClaudeOldFileWithoutOrigin() throws {
+    @Test func testClaudeOldFileWithoutOrigin() throws {
         let lines = [
             try jsonLine([
                 "type": "user", "uuid": "side", "timestamp": iso(at(60)),
@@ -197,13 +200,13 @@ final class SessionReadersTests: XCTestCase {
         try writeLines(".claude/projects/-Users-dev-git-alpha/old.jsonl", lines)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).count, 1)
-        XCTAssertEqual(prompts(result.evidence).first?.id, Evidence.id(.prompt, "claude", "real", "mac-test"))
-        XCTAssertEqual(prompts(result.evidence).first?.localDetail, "Please fix the alpha bug")
-        XCTAssertEqual(agents(result.evidence).count, 1)
+        #expect(prompts(result.evidence).count == 1)
+        #expect(prompts(result.evidence).first?.id == Evidence.id(.prompt, "claude", "real", "mac-test"))
+        #expect(prompts(result.evidence).first?.localDetail == "Please fix the alpha bug")
+        #expect(agents(result.evidence).count == 1)
     }
 
-    func testClaudeFolderChangeMidSession() throws {
+    @Test func testClaudeFolderChangeMidSession() throws {
         let lines = [
             try jsonLine([
                 "type": "user", "uuid": "a1", "timestamp": iso(at(60)),
@@ -229,11 +232,11 @@ final class SessionReadersTests: XCTestCase {
         try writeLines(".claude/projects/-Users-dev-git-alpha/change.jsonl", lines)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).map(\.project), ["Alpha", "Beta"])
-        XCTAssertEqual(agents(result.evidence).map(\.project), ["Alpha", "Beta"])
+        #expect(prompts(result.evidence).map(\.project) == ["Alpha", "Beta"])
+        #expect(agents(result.evidence).map(\.project) == ["Alpha", "Beta"])
     }
 
-    func testClaudeNeutralFolderResolvedByMentions() throws {
+    @Test func testClaudeNeutralFolderResolvedByMentions() throws {
         let resolved = [
             try jsonLine([
                 "type": "user", "uuid": "n1", "timestamp": iso(at(60)),
@@ -249,8 +252,8 @@ final class SessionReadersTests: XCTestCase {
         try writeLines(".claude/projects/-private-tmp-scratch/s3.jsonl", resolved)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).first?.project, "Alpha")
-        XCTAssertEqual(agents(result.evidence).first?.project, "Alpha")
+        #expect(prompts(result.evidence).first?.project == "Alpha")
+        #expect(agents(result.evidence).first?.project == "Alpha")
 
         let unresolved = [
             try jsonLine([
@@ -263,11 +266,11 @@ final class SessionReadersTests: XCTestCase {
 
         let second = try ClaudeReader().read(interval, context: context())
         let neutral = prompts(second.evidence).first { $0.start == at(200) }
-        XCTAssertNotNil(neutral)
-        XCTAssertNil(neutral?.project)
+        #expect(neutral != nil)
+        #expect(neutral?.project == nil)
     }
 
-    func testMentionPathsUseConfiguredCodeFolders() {
+    @Test func testMentionPathsUseConfiguredCodeFolders() {
         let matcher = ProjectMatcher([ProjectDefinition(name: "Alpha", patterns: ["alpha"])],
                                      codeFolders: ["~/work/code"], home: URL(fileURLWithPath: "/Users/x"))
         var counter = MentionCounter(matcher: matcher)
@@ -275,10 +278,10 @@ final class SessionReadersTests: XCTestCase {
             "/Users/x/work/code/alpha/a.swift and /Users/x/work/code/alpha/b.swift",
             "/Users/x/work/code/alpha/c.swift and /Users/x/git/alpha/d.swift",
         ].joined(separator: "\n"))
-        XCTAssertEqual(counter.project, "Alpha")
+        #expect(counter.project == "Alpha")
     }
 
-    func testMentionPathsAcceptAnyOneDriveFolderForm() {
+    @Test func testMentionPathsAcceptAnyOneDriveFolderForm() {
         let matcher = ProjectMatcher([ProjectDefinition(name: "Alpha", patterns: ["alpha"])])
         var counter = MentionCounter(matcher: matcher)
         let text = [
@@ -288,10 +291,10 @@ final class SessionReadersTests: XCTestCase {
             "/Users/x/Library/CloudStorage/OneDrive-Contoso/alpha/d.md",
         ].joined(separator: "\n")
         counter.add(text)
-        XCTAssertEqual(counter.project, "Alpha")
+        #expect(counter.project == "Alpha")
     }
 
-    func testClaudeDamagedLineKeepsRestAndHidesContent() throws {
+    @Test func testClaudeDamagedLineKeepsRestAndHidesContent() throws {
         let lines = [
             try jsonLine([
                 "type": "user", "uuid": "d1", "timestamp": iso(at(60)),
@@ -308,12 +311,12 @@ final class SessionReadersTests: XCTestCase {
         try writeLines(".claude/projects/-Users-dev-git-alpha/damaged.jsonl", lines)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).map(\.localDetail), ["secret prompt phrase", "after damage"])
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.allSatisfy { !$0.contains("secret prompt phrase") })
+        #expect(prompts(result.evidence).map(\.localDetail) == ["secret prompt phrase", "after damage"])
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.allSatisfy { !$0.contains("secret prompt phrase") })
     }
 
-    func testClaudeIntervalEdgesAndOldFileSkipped() throws {
+    @Test func testClaudeIntervalEdgesAndOldFileSkipped() throws {
         var lines: [String] = []
         for (index, seconds) in [-1.0, 0, 3599, 3600].enumerated() {
             lines.append(try jsonLine([
@@ -334,12 +337,12 @@ final class SessionReadersTests: XCTestCase {
         try fm.setAttributes([.modificationDate: at(-3600)], ofItemAtPath: oldFile.path)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertEqual(prompts(result.evidence).map(\.start), [at(0), at(3599)])
+        #expect(prompts(result.evidence).map(\.start) == [at(0), at(3599)])
     }
 
     // MARK: - Codex
 
-    func testCodexTypedSubagentIgnoredAndFolderChange() throws {
+    @Test func testCodexTypedSubagentIgnoredAndFolderChange() throws {
         let first = [
             try jsonLine([
                 "type": "session_meta",
@@ -389,22 +392,22 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try CodexReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.count, 2)
-        XCTAssertEqual(foundPrompts.map(\.project), ["Alpha", "Beta"])
-        XCTAssertEqual(foundPrompts.map(\.localDetail), ["Implement alpha", "Beta task"])
-        XCTAssertEqual(foundPrompts[0].id, Evidence.id(.prompt, "codex", timeKey(at(60)), "mac-test"))
-        XCTAssertTrue(foundPrompts.allSatisfy { $0.localDetail != "subagent question" })
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.allSatisfy { !$0.contains("subagent question") })
+        #expect(foundPrompts.count == 2)
+        #expect(foundPrompts.map(\.project) == ["Alpha", "Beta"])
+        #expect(foundPrompts.map(\.localDetail) == ["Implement alpha", "Beta task"])
+        #expect(foundPrompts[0].id == Evidence.id(.prompt, "codex", timeKey(at(60)), "mac-test"))
+        #expect(foundPrompts.allSatisfy { $0.localDetail != "subagent question" })
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.allSatisfy { !$0.contains("subagent question") })
 
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.map(\.project), ["Alpha", "Beta"])
-        XCTAssertEqual(foundAgents.map(\.start), [at(0), at(300)])
+        #expect(foundAgents.map(\.project) == ["Alpha", "Beta"])
+        #expect(foundAgents.map(\.start) == [at(0), at(300)])
     }
 
     // MARK: - OpenCode
 
-    func testOpenCodeSessionV2Tables() throws {
+    @Test func testOpenCodeSessionV2Tables() throws {
         let sql = """
             CREATE TABLE session_v2 (id TEXT, directory TEXT, parent_id TEXT);
             CREATE TABLE session_message (id TEXT, session_id TEXT, time_created INTEGER, type TEXT, data TEXT);
@@ -419,18 +422,18 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try OpenCodeReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.count, 1)
-        XCTAssertEqual(foundPrompts.first?.id, Evidence.id(.prompt, "opencode", "m1", "mac-test"))
-        XCTAssertEqual(foundPrompts.first?.project, "Alpha")
-        XCTAssertEqual(foundPrompts.first?.start, at(60))
+        #expect(foundPrompts.count == 1)
+        #expect(foundPrompts.first?.id == Evidence.id(.prompt, "opencode", "m1", "mac-test"))
+        #expect(foundPrompts.first?.project == "Alpha")
+        #expect(foundPrompts.first?.start == at(60))
 
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.count, 2)
-        XCTAssertEqual(foundAgents.map(\.project), ["Alpha", "Beta"])
-        XCTAssertTrue(fm.fileExists(atPath: db.path))
+        #expect(foundAgents.count == 2)
+        #expect(foundAgents.map(\.project) == ["Alpha", "Beta"])
+        #expect(fm.fileExists(atPath: db.path))
     }
 
-    func testOpenCodeOldMessageSessionTables() throws {
+    @Test func testOpenCodeOldMessageSessionTables() throws {
         let sql = """
             CREATE TABLE session (id TEXT, directory TEXT, parent_id TEXT);
             CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
@@ -446,17 +449,17 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try OpenCodeReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.map(\.id), [
+        #expect(foundPrompts.map(\.id) == [
             Evidence.id(.prompt, "opencode", "old1", "mac-test"),
             Evidence.id(.prompt, "opencode", "old4", "mac-test"),
         ])
-        XCTAssertEqual(foundPrompts.map(\.project), ["Alpha", "Beta"])
-        XCTAssertEqual(agents(result.evidence).map(\.project), ["Alpha", "Beta"])
+        #expect(foundPrompts.map(\.project) == ["Alpha", "Beta"])
+        #expect(agents(result.evidence).map(\.project) == ["Alpha", "Beta"])
     }
 
     // MARK: - Copilot
 
-    func testCopilotCLIAndVSCode() throws {
+    @Test func testCopilotCLIAndVSCode() throws {
         try write(".copilot/session-state/sess-1/workspace.yaml", "cwd: /Users/dev/git/alpha\n")
         try writeLines(".copilot/session-state/sess-1/events.jsonl", [
             try jsonLine([
@@ -505,24 +508,24 @@ final class SessionReadersTests: XCTestCase {
         let cli = foundPrompts.filter { $0.id == Evidence.id(.prompt, "copilot", "c1", "mac-test")
             || $0.id == Evidence.id(.prompt, "copilot", timeKey(at(120)), "mac-test")
             || $0.id == Evidence.id(.prompt, "copilot", "c2", "mac-test") }
-        XCTAssertEqual(cli.count, 3)
-        XCTAssertEqual(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c1", "mac-test") }?.project, "Alpha")
-        XCTAssertEqual(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c1", "mac-test") }?.localDetail, "alpha question")
-        XCTAssertEqual(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c2", "mac-test") }?.project, "Beta")
+        #expect(cli.count == 3)
+        #expect(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c1", "mac-test") }?.project == "Alpha")
+        #expect(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c1", "mac-test") }?.localDetail == "alpha question")
+        #expect(foundPrompts.first { $0.id == Evidence.id(.prompt, "copilot", "c2", "mac-test") }?.project == "Beta")
         let vscode = foundPrompts.filter { $0.id == Evidence.id(.prompt, "vscode", timeKey(at(240)), "mac-test")
             || $0.id == Evidence.id(.prompt, "vscode", timeKey(at(300)), "mac-test")
             || $0.id == Evidence.id(.prompt, "vscode", timeKey(at(360)), "mac-test")
             || $0.id == Evidence.id(.prompt, "vscode", timeKey(at(420)), "mac-test") }
-        XCTAssertEqual(vscode.count, expectedVSCode)
-        XCTAssertEqual(vscode.first { $0.start == at(240) }?.project, "Alpha")
-        XCTAssertEqual(vscode.first { $0.start == at(360) }?.project, "Beta")
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.allSatisfy { !$0.contains("alpha question") })
+        #expect(vscode.count == expectedVSCode)
+        #expect(vscode.first { $0.start == at(240) }?.project == "Alpha")
+        #expect(vscode.first { $0.start == at(360) }?.project == "Beta")
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.allSatisfy { !$0.contains("alpha question") })
     }
 
     // MARK: - Antigravity
 
-    func testAntigravityTranscriptsAndHistory() throws {
+    @Test func testAntigravityTranscriptsAndHistory() throws {
         let sql = """
             CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT);
             INSERT INTO conversation_summaries VALUES ('conv1', '["file:///Users/dev/git/alpha"]');
@@ -561,22 +564,21 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try AntigravityReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.count, 4)
-        XCTAssertEqual(foundPrompts.map(\.project), ["Alpha", "Alpha", "Beta", "Alpha"])
-        XCTAssertEqual(foundPrompts.map(\.start), [at(60), at(120), at(180), at(240)])
-        XCTAssertEqual(foundPrompts.first?.id, Evidence.id(.prompt, "antigravity", timeKey(at(60)), "mac-test"))
-        XCTAssertEqual(foundPrompts.first?.localDetail, "build alpha")
-        XCTAssertNil(foundPrompts[1].localDetail)
-        XCTAssertEqual(foundPrompts.first { $0.start == at(180) }?.id,
-                       Evidence.id(.prompt, "agy", "h1", "mac-test"))
-        XCTAssertEqual(foundPrompts.first { $0.start == at(180) }?.localDetail, "beta history")
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.allSatisfy { !$0.contains("build alpha") })
+        #expect(foundPrompts.count == 4)
+        #expect(foundPrompts.map(\.project) == ["Alpha", "Alpha", "Beta", "Alpha"])
+        #expect(foundPrompts.map(\.start) == [at(60), at(120), at(180), at(240)])
+        #expect(foundPrompts.first?.id == Evidence.id(.prompt, "antigravity", timeKey(at(60)), "mac-test"))
+        #expect(foundPrompts.first?.localDetail == "build alpha")
+        #expect(foundPrompts[1].localDetail == nil)
+        #expect(foundPrompts.first { $0.start == at(180) }?.id == Evidence.id(.prompt, "agy", "h1", "mac-test"))
+        #expect(foundPrompts.first { $0.start == at(180) }?.localDetail == "beta history")
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.allSatisfy { !$0.contains("build alpha") })
     }
 
     // MARK: - Rules added after the first review
 
-    func testCodexOnlyFirstSessionMetaCounts() throws {
+    @Test func testCodexOnlyFirstSessionMetaCounts() throws {
         try writeLines(".codex/sessions/2026/01/01/fork-a.jsonl", [
             try jsonLine([
                 "type": "session_meta",
@@ -616,14 +618,14 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try CodexReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.map(\.localDetail), ["normal question", "later question"])
-        XCTAssertEqual(foundPrompts.map(\.project), ["Alpha", "Alpha"])
+        #expect(foundPrompts.map(\.localDetail) == ["normal question", "later question"])
+        #expect(foundPrompts.map(\.project) == ["Alpha", "Alpha"])
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.count, 1)
-        XCTAssertEqual(foundAgents.first?.project, "Alpha")
+        #expect(foundAgents.count == 1)
+        #expect(foundAgents.first?.project == "Alpha")
     }
 
-    func testAntigravityHistoryUsesOnlyWorkspaceAndDisplay() throws {
+    @Test func testAntigravityHistoryUsesOnlyWorkspaceAndDisplay() throws {
         try writeLines(".gemini/antigravity/history.jsonl", [
             try jsonLine([
                 "timestamp": millis(at(60)),
@@ -639,15 +641,14 @@ final class SessionReadersTests: XCTestCase {
 
         let result = try AntigravityReader().read(interval, context: context())
         let foundPrompts = prompts(result.evidence)
-        XCTAssertEqual(foundPrompts.count, 2)
-        XCTAssertNil(foundPrompts[0].project)
-        XCTAssertEqual(foundPrompts[0].localDetail,
-                       "paths /git/alpha/a.swift /git/alpha/b.swift /git/alpha/c.swift")
-        XCTAssertEqual(foundPrompts[1].project, "Beta")
-        XCTAssertEqual(foundPrompts[1].localDetail, "beta prompt")
+        #expect(foundPrompts.count == 2)
+        #expect(foundPrompts[0].project == nil)
+        #expect(foundPrompts[0].localDetail == "paths /git/alpha/a.swift /git/alpha/b.swift /git/alpha/c.swift")
+        #expect(foundPrompts[1].project == "Beta")
+        #expect(foundPrompts[1].localDetail == "beta prompt")
     }
 
-    func testClaudeAgentTempFoldersPromptsBecomeAgentActivity() throws {
+    @Test func testClaudeAgentTempFoldersPromptsBecomeAgentActivity() throws {
         let lines = [
             try jsonLine([
                 "type": "user", "uuid": "tmp1", "timestamp": iso(at(60)),
@@ -673,13 +674,13 @@ final class SessionReadersTests: XCTestCase {
         try writeLines(".claude/projects/-private-tmp-agent-run/tmp.jsonl", lines)
 
         let result = try ClaudeReader().read(interval, context: context())
-        XCTAssertTrue(prompts(result.evidence).isEmpty)
+        #expect(prompts(result.evidence).isEmpty)
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.map(\.start), [at(0), at(300), at(600)])
-        XCTAssertTrue(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
+        #expect(foundAgents.map(\.start) == [at(0), at(300), at(600)])
+        #expect(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
     }
 
-    func testCodexAgentTempFolderPromptBecomesAgentActivity() throws {
+    @Test func testCodexAgentTempFolderPromptBecomesAgentActivity() throws {
         try writeLines(".codex/sessions/2026/01/01/temp.jsonl", [
             try jsonLine([
                 "type": "session_meta",
@@ -692,13 +693,13 @@ final class SessionReadersTests: XCTestCase {
         ])
 
         let result = try CodexReader().read(interval, context: context())
-        XCTAssertTrue(prompts(result.evidence).isEmpty)
-        XCTAssertEqual(agents(result.evidence).map(\.start), [at(0)])
-        XCTAssertNil(agents(result.evidence).first?.project)
-        XCTAssertNil(agents(result.evidence).first?.localDetail)
+        #expect(prompts(result.evidence).isEmpty)
+        #expect(agents(result.evidence).map(\.start) == [at(0)])
+        #expect(agents(result.evidence).first?.project == nil)
+        #expect(agents(result.evidence).first?.localDetail == nil)
     }
 
-    func testOpenCodeAgentTempFolderPromptBecomesAgentActivity() throws {
+    @Test func testOpenCodeAgentTempFolderPromptBecomesAgentActivity() throws {
         let sql = """
             CREATE TABLE session_v2 (id TEXT, directory TEXT, parent_id TEXT);
             CREATE TABLE session_message (id TEXT, session_id TEXT, time_created INTEGER, type TEXT, data TEXT);
@@ -708,12 +709,12 @@ final class SessionReadersTests: XCTestCase {
         try createDatabase(at: ".local/share/opencode/opencode.db", sql: sql)
 
         let result = try OpenCodeReader().read(interval, context: context())
-        XCTAssertTrue(prompts(result.evidence).isEmpty)
-        XCTAssertEqual(agents(result.evidence).map(\.start), [at(0)])
-        XCTAssertNil(agents(result.evidence).first?.project)
+        #expect(prompts(result.evidence).isEmpty)
+        #expect(agents(result.evidence).map(\.start) == [at(0)])
+        #expect(agents(result.evidence).first?.project == nil)
     }
 
-    func testCopilotAgentTempFoldersPromptsBecomeAgentActivity() throws {
+    @Test func testCopilotAgentTempFoldersPromptsBecomeAgentActivity() throws {
         try write(".copilot/session-state/temp/workspace.yaml", "cwd: /private/tmp/agent-run\n")
         try writeLines(".copilot/session-state/temp/events.jsonl", [
             try jsonLine([
@@ -729,14 +730,14 @@ final class SessionReadersTests: XCTestCase {
                   "{\"requests\":[\(request)]}")
 
         let result = try CopilotReader().read(interval, context: context())
-        XCTAssertTrue(prompts(result.evidence).isEmpty)
+        #expect(prompts(result.evidence).isEmpty)
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.count, 2)
-        XCTAssertEqual(foundAgents.map(\.start), [at(0), at(300)])
-        XCTAssertTrue(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
+        #expect(foundAgents.count == 2)
+        #expect(foundAgents.map(\.start) == [at(0), at(300)])
+        #expect(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
     }
 
-    func testAntigravityAgentTempFoldersPromptsBecomeAgentActivity() throws {
+    @Test func testAntigravityAgentTempFoldersPromptsBecomeAgentActivity() throws {
         let sql = """
             CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT);
             INSERT INTO conversation_summaries VALUES ('conv1', '["file:///private/tmp/agent-run"]');
@@ -757,22 +758,26 @@ final class SessionReadersTests: XCTestCase {
         ])
 
         let result = try AntigravityReader().read(interval, context: context())
-        XCTAssertTrue(prompts(result.evidence).isEmpty)
+        #expect(prompts(result.evidence).isEmpty)
         let foundAgents = agents(result.evidence)
-        XCTAssertEqual(foundAgents.count, 2)
-        XCTAssertEqual(foundAgents.map(\.start), [at(0), at(300)])
-        XCTAssertTrue(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
+        #expect(foundAgents.count == 2)
+        #expect(foundAgents.map(\.start) == [at(0), at(300)])
+        #expect(foundAgents.allSatisfy { $0.project == nil && $0.localDetail == nil })
     }
 
     // MARK: - Missing tools
 
-    func testMissingToolsThrowNotInstalled() {
+    @Test func testMissingToolsThrowNotInstalled() {
         let readers: [any EvidenceReader] = [
             ClaudeReader(), CodexReader(), OpenCodeReader(), CopilotReader(), AntigravityReader(),
         ]
         for reader in readers {
-            XCTAssertThrowsError(try reader.read(interval, context: context())) { error in
-                XCTAssertEqual(error as? ReaderError, .notInstalled(reader.name))
+                        let thrownError = #expect(throws: (any Error).self) { try reader.read(interval, context: context()) }
+            if let error = thrownError {
+                #expect(error as? ReaderError == .notInstalled(reader.name))
+            
+            } else {
+                Issue.record("expected an error to be thrown")
             }
         }
     }

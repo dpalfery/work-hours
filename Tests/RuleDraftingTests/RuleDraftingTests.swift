@@ -1,4 +1,5 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import RuleDrafting
 
@@ -851,9 +852,9 @@ private func equivalent(_ a: Rule, _ b: Rule) -> Bool {
 
 // MARK: - Tests
 
-final class RuleDraftingTests: XCTestCase {
+final class RuleDraftingTests {
 
-    func testExceptCoversOnlyTheDaysNamedRightAfterIt() async throws {
+    @Test func testExceptCoversOnlyTheDaysNamedRightAfterIt() async throws {
         let cases: [(String, [Weekday])] = [
             ("paper-boat except Fridays on weekdays goes to ORCH", [.mon, .tue, .wed, .thu]),
             ("paper-boat except on Mondays and Fridays goes to ORCH", [.tue, .wed, .thu, .sat, .sun]),
@@ -862,51 +863,46 @@ final class RuleDraftingTests: XCTestCase {
         ]
         for (sentence, days) in cases {
             let result = try await draft(sentence, fields(["paper-boat"], steps: [step("ORCH")]))
-            XCTAssertEqual(Set(result.rule.when.days), Set(days), sentence)
-            XCTAssertEqual(result.problems, [], sentence)
+            #expect(Set(result.rule.when.days) == Set(days))
+            #expect(result.problems == [])
         }
     }
 
-    func testRightDraftsHaveNoProblems() async throws {
+    @Test func testRightDraftsHaveNoProblems() async throws {
         for testCase in sentenceCases + feedbackCases {
             let result = try await draft(testCase.sentence, testCase.right)
-            XCTAssertTrue(result.problems.isEmpty,
-                          "Expected no problems for \"\(testCase.sentence)\", got \(result.problems)")
-            XCTAssertEqual(result.rule.sourceText, testCase.sentence)
+            #expect(result.problems.isEmpty, "Expected no problems for \"\(testCase.sentence)\", got \(result.problems)")
+            #expect(result.rule.sourceText == testCase.sentence)
         }
     }
 
-    func testWrongDraftsAreFlagged() async throws {
+    @Test func testWrongDraftsAreFlagged() async throws {
         for testCase in sentenceCases + feedbackCases {
             for wrong in testCase.wrong {
                 let result = try await draft(testCase.sentence, wrong.fields)
-                XCTAssertFalse(result.problems.isEmpty,
-                               "Expected a problem for \(wrong.name) in \"\(testCase.sentence)\"")
-                XCTAssertTrue(result.problems.contains { $0.localizedCaseInsensitiveContains(wrong.expected) },
-                              "Expected a problem containing \"\(wrong.expected)\" for \(wrong.name) in \"\(testCase.sentence)\", got \(result.problems)")
+                #expect(!(result.problems.isEmpty), "Expected a problem for \(wrong.name) in \"\(testCase.sentence)\"")
+                #expect(result.problems.contains { $0.localizedCaseInsensitiveContains(wrong.expected) }, "Expected a problem containing \"\(wrong.expected)\" for \(wrong.name) in \"\(testCase.sentence)\", got \(result.problems)")
             }
         }
     }
 
-    func testUnsupportedConstructsAreFlagged() async throws {
+    @Test func testUnsupportedConstructsAreFlagged() async throws {
         for testCase in unsupportedCases {
             let result = try await draft(testCase.sentence, testCase.fields)
-            XCTAssertTrue(result.problems.contains(testCase.expected),
-                          "Expected \"\(testCase.expected)\" for \"\(testCase.sentence)\", got \(result.problems)")
+            #expect(result.problems.contains(testCase.expected), "Expected \"\(testCase.expected)\" for \"\(testCase.sentence)\", got \(result.problems)")
         }
     }
 
-    func testAlwaysFlaggedConditionsAreFlagged() async throws {
+    @Test func testAlwaysFlaggedConditionsAreFlagged() async throws {
         for testCase in alwaysFlaggedCases {
             for fields in testCase.fields {
                 let result = try await draft(testCase.sentence, fields)
-                XCTAssertTrue(result.problems.contains { $0.contains(testCase.expected) },
-                              "Expected \"\(testCase.expected)\" for \"\(testCase.sentence)\", got \(result.problems)")
+                #expect(result.problems.contains { $0.contains(testCase.expected) }, "Expected \"\(testCase.expected)\" for \"\(testCase.sentence)\", got \(result.problems)")
             }
         }
     }
 
-    func testUnclearWordsAreFlagged() async throws {
+    @Test func testUnclearWordsAreFlagged() async throws {
         let cases: [(String, String)] = [
             ("paper-boat only on calls goes to ORCH", "Not understood: only"),
             ("paper-boat meetings go to ORCH", "Not understood: meetings"),
@@ -923,12 +919,11 @@ final class RuleDraftingTests: XCTestCase {
         ]
         for (sentence, expected) in cases {
             let result = try await draft(sentence, fields(["paper-boat"], steps: [step("ORCH")]))
-            XCTAssertTrue(result.problems.contains { $0.localizedCaseInsensitiveContains(expected) },
-                          "Expected \"\(expected)\" for \"\(sentence)\", got \(result.problems)")
+            #expect(result.problems.contains { $0.localizedCaseInsensitiveContains(expected) }, "Expected \"\(expected)\" for \"\(sentence)\", got \(result.problems)")
         }
     }
 
-    func testSwappedOrDroppedRightDraftsAreFlagged() async throws {
+    @Test func testSwappedOrDroppedRightDraftsAreFlagged() async throws {
         let all = sentenceCases + feedbackCases
         for testCase in all where testCase.right.steps.count >= 2 {
             var swappedCodes = testCase.right
@@ -937,10 +932,9 @@ final class RuleDraftingTests: XCTestCase {
             for index in swappedCodes.steps.indices {
                 swappedCodes.steps[index].code = reversedCodes[index]
             }
-            XCTAssertNotEqual(swappedCodes.steps, testCase.right.steps)
+            #expect(swappedCodes.steps != testCase.right.steps)
             let codesResult = try await draft(testCase.sentence, swappedCodes)
-            XCTAssertFalse(codesResult.problems.isEmpty,
-                           "Swapped codes were not flagged for \"\(testCase.sentence)\"")
+            #expect(!(codesResult.problems.isEmpty), "Swapped codes were not flagged for \"\(testCase.sentence)\"")
 
             var swappedCaps = testCase.right
             let caps: [Double?] = testCase.right.steps.map { $0.maxHoursPerDay }
@@ -948,278 +942,271 @@ final class RuleDraftingTests: XCTestCase {
             for index in swappedCaps.steps.indices {
                 swappedCaps.steps[index].maxHoursPerDay = reversedCaps[index]
             }
-            XCTAssertNotEqual(swappedCaps.steps, testCase.right.steps)
+            #expect(swappedCaps.steps != testCase.right.steps)
             let capsResult = try await draft(testCase.sentence, swappedCaps)
-            XCTAssertFalse(capsResult.problems.isEmpty,
-                           "Swapped caps were not flagged for \"\(testCase.sentence)\"")
+            #expect(!(capsResult.problems.isEmpty), "Swapped caps were not flagged for \"\(testCase.sentence)\"")
 
             for index in testCase.right.steps.indices {
                 var dropped = testCase.right
                 dropped.steps.remove(at: index)
                 let droppedResult = try await draft(testCase.sentence, dropped)
-                XCTAssertFalse(droppedResult.problems.isEmpty,
-                               "Dropping step \(index) was not flagged for \"\(testCase.sentence)\"")
+                #expect(!(droppedResult.problems.isEmpty), "Dropping step \(index) was not flagged for \"\(testCase.sentence)\"")
             }
         }
     }
 
-    func testCanonicalExampleRuleAndAssumptions() async throws {
+    @Test func testCanonicalExampleRuleAndAssumptions() async throws {
         let sentence = "paper-boat on weekdays 8am to 6pm: first 2 hours ORCH, anything over that pre-sales"
         let result = try await draft(sentence, sentenceCases[0].right)
-        XCTAssertEqual(result.rule.action, .assign)
-        XCTAssertEqual(result.rule.match.projects, ["paper-boat"])
-        XCTAssertEqual(result.rule.when.days, Weekday.workdays)
-        XCTAssertEqual(result.rule.when.from, "08:00")
-        XCTAssertEqual(result.rule.when.to, "18:00")
-        XCTAssertEqual(result.rule.assign.map(\.code), ["ORCH", "PRESALES"])
-        XCTAssertEqual(result.rule.assign.map(\.maxHoursPerDay), [2, nil])
-        XCTAssertEqual(result.rule.leftover, .review)
-        XCTAssertEqual(result.rule.outsideWindow, .nextRule)
-        XCTAssertEqual(result.assumptions, [
+        #expect(result.rule.action == .assign)
+        #expect(result.rule.match.projects == ["paper-boat"])
+        #expect(result.rule.when.days == Weekday.workdays)
+        #expect(result.rule.when.from == "08:00")
+        #expect(result.rule.when.to == "18:00")
+        #expect(result.rule.assign.map(\.code) == ["ORCH", "PRESALES"])
+        #expect(result.rule.assign.map(\.maxHoursPerDay) == [2, nil])
+        #expect(result.rule.leftover == .review)
+        #expect(result.rule.outsideWindow == .nextRule)
+        #expect(result.assumptions == [
             "Anything left over needs review, because no leftover was given.",
             "Other times follow the next rule, because nothing was said about time outside the window.",
         ])
     }
 
-    func testDefaultsWhenNothingElseIsStated() async throws {
+    @Test func testDefaultsWhenNothingElseIsStated() async throws {
         let result = try await draft("ORCH goes to ORCH, 6 hours max, check with me after that",
                                      fields(["ORCH"], steps: [step("ORCH", 6)], leftover: .review))
-        XCTAssertEqual(result.rule.when.days, Weekday.allCases)
-        XCTAssertNil(result.rule.when.from)
-        XCTAssertNil(result.rule.when.to)
-        XCTAssertEqual(result.rule.outsideWindow, .nextRule)
-        XCTAssertEqual(result.assumptions, [
+        #expect(result.rule.when.days == Weekday.allCases)
+        #expect(result.rule.when.from == nil)
+        #expect(result.rule.when.to == nil)
+        #expect(result.rule.outsideWindow == .nextRule)
+        #expect(result.assumptions == [
             "Every day, because no days were given.",
             "All day, because no times were given.",
             "Other times follow the next rule, because nothing was said about time outside the window.",
         ])
     }
 
-    func testExplicitAllDayIsNotAnAssumption() async throws {
+    @Test func testExplicitAllDayIsNotAnAssumption() async throws {
         let result = try await draft("Harbor Company all day goes to pre-sales",
                                      fields(["Harbor Company"], steps: [step("PRESALES")]))
-        XCTAssertTrue(result.problems.isEmpty)
-        XCTAssertFalse(result.assumptions.contains("All day, because no times were given."))
-        XCTAssertTrue(result.assumptions.contains("Every day, because no days were given."))
+        #expect(result.problems.isEmpty)
+        #expect(!(result.assumptions.contains("All day, because no times were given.")))
+        #expect(result.assumptions.contains("Every day, because no days were given."))
     }
 
-    func testDaysTimesAndFallbacksComeFromSentenceNotModel() async throws {
+    @Test func testDaysTimesAndFallbacksComeFromSentenceNotModel() async throws {
         let sentence = "paper-boat on weekdays 9am to 5pm goes to ORCH"
         let wrongModelFields = fields(["paper-boat"], days: ["sun"], from: "00:00", to: "23:59",
                                       steps: [step("ORCH")], leftover: .ignore, outside: .ignore)
         let result = try await draft(sentence, wrongModelFields)
-        XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems)")
-        XCTAssertEqual(result.rule.when.days, Weekday.workdays)
-        XCTAssertEqual(result.rule.when.from, "09:00")
-        XCTAssertEqual(result.rule.when.to, "17:00")
-        XCTAssertEqual(result.rule.leftover, .review)
-        XCTAssertEqual(result.rule.outsideWindow, .nextRule)
+        #expect(result.problems.isEmpty, "Got \(result.problems)")
+        #expect(result.rule.when.days == Weekday.workdays)
+        #expect(result.rule.when.from == "09:00")
+        #expect(result.rule.when.to == "17:00")
+        #expect(result.rule.leftover == .review)
+        #expect(result.rule.outsideWindow == .nextRule)
 
         let askMe = try await draft("ORCH up to 6 hours then ask me",
                                     fields(["ORCH"], steps: [step("ORCH", 6)], leftover: .nextRule,
                                            outside: .ignore))
-        XCTAssertTrue(askMe.problems.isEmpty, "Got \(askMe.problems)")
-        XCTAssertEqual(askMe.rule.leftover, .review)
-        XCTAssertEqual(askMe.rule.outsideWindow, .nextRule)
-        XCTAssertTrue(askMe.assumptions.contains { $0.contains("both the project and the code") })
+        #expect(askMe.problems.isEmpty, "Got \(askMe.problems)")
+        #expect(askMe.rule.leftover == .review)
+        #expect(askMe.rule.outsideWindow == .nextRule)
+        #expect(askMe.assumptions.contains { $0.contains("both the project and the code") })
 
         let outside = try await draft(
             "paper-boat on weekdays 8am to 6pm: first 2 hours ORCH, anything over that pre-sales, outside those hours ignore",
             fields(["paper-boat"], days: weekdays, from: "08:00", to: "18:00",
                    steps: [step("ORCH", 2), step("PRESALES")], leftover: .ignore, outside: .review))
-        XCTAssertTrue(outside.problems.isEmpty, "Got \(outside.problems)")
-        XCTAssertEqual(outside.rule.outsideWindow, .ignore)
+        #expect(outside.problems.isEmpty, "Got \(outside.problems)")
+        #expect(outside.rule.outsideWindow == .ignore)
     }
 
-    func testTimeWithoutMeridianAndMissingEnds() async throws {
+    @Test func testTimeWithoutMeridianAndMissingEnds() async throws {
         let range = try await draft("paper-boat 8 to 6 goes to ORCH",
                                     fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(range.problems.isEmpty, "Got \(range.problems)")
-        XCTAssertEqual(range.rule.when.from, "08:00")
-        XCTAssertEqual(range.rule.when.to, "18:00")
-        XCTAssertTrue(range.assumptions.contains("8 to 6 read as 08:00 to 18:00."))
+        #expect(range.problems.isEmpty, "Got \(range.problems)")
+        #expect(range.rule.when.from == "08:00")
+        #expect(range.rule.when.to == "18:00")
+        #expect(range.assumptions.contains("8 to 6 read as 08:00 to 18:00."))
 
         let before = try await draft("paper-boat before 8am goes to ORCH",
                                      fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(before.problems.isEmpty, "Got \(before.problems)")
-        XCTAssertNil(before.rule.when.from)
-        XCTAssertEqual(before.rule.when.to, "08:00")
+        #expect(before.problems.isEmpty, "Got \(before.problems)")
+        #expect(before.rule.when.from == nil)
+        #expect(before.rule.when.to == "08:00")
 
         let after = try await draft("paper-boat after 5pm goes to ORCH",
                                     fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(after.problems.isEmpty, "Got \(after.problems)")
-        XCTAssertEqual(after.rule.when.from, "17:00")
-        XCTAssertNil(after.rule.when.to)
+        #expect(after.problems.isEmpty, "Got \(after.problems)")
+        #expect(after.rule.when.from == "17:00")
+        #expect(after.rule.when.to == nil)
     }
 
-    func testZeroCapMeansNoCap() async throws {
+    @Test func testZeroCapMeansNoCap() async throws {
         let result = try await draft("paper-boat goes to ORCH",
                                      fields(["paper-boat"], steps: [step("ORCH", 0)]))
-        XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems)")
-        XCTAssertEqual(result.rule.assign.map(\.maxHoursPerDay), [nil])
+        #expect(result.problems.isEmpty, "Got \(result.problems)")
+        #expect(result.rule.assign.map(\.maxHoursPerDay) == [nil])
 
         let fromSentence = try await draft("paper-boat goes to ORCH, 2 hours max",
                                            fields(["paper-boat"], steps: [step("ORCH", 0)]))
-        XCTAssertTrue(fromSentence.problems.isEmpty, "Got \(fromSentence.problems)")
-        XCTAssertEqual(fromSentence.rule.assign.map(\.maxHoursPerDay), [2])
+        #expect(fromSentence.problems.isEmpty, "Got \(fromSentence.problems)")
+        #expect(fromSentence.rule.assign.map(\.maxHoursPerDay) == [2])
     }
 
-    func testExtraUnmentionedProjectsAreDropped() async throws {
+    @Test func testExtraUnmentionedProjectsAreDropped() async throws {
         let sentence = "paper-boat on weekdays 8am to 6pm: first 2 hours ORCH, anything over that pre-sales"
         let extra = fields(["paper-boat", "ORCH", "Company internal"], days: weekdays, from: "08:00", to: "18:00",
                            steps: [step("ORCH", 2), step("PRESALES")])
         let result = try await draft(sentence, extra)
-        XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems)")
-        XCTAssertEqual(result.rule.match.projects, ["paper-boat"])
+        #expect(result.problems.isEmpty, "Got \(result.problems)")
+        #expect(result.rule.match.projects == ["paper-boat"])
 
         let Cobalt = try await draft("Cobalt weekends 10am-4pm goes to internal",
                                     fields(["Cobalt", "Company internal"], days: weekend, from: "10:00", to: "16:00",
                                            steps: [step("INTERNAL")]))
-        XCTAssertTrue(Cobalt.problems.isEmpty, "Got \(Cobalt.problems)")
-        XCTAssertEqual(Cobalt.rule.match.projects, ["Cobalt"])
+        #expect(Cobalt.problems.isEmpty, "Got \(Cobalt.problems)")
+        #expect(Cobalt.rule.match.projects == ["Cobalt"])
 
         let noMentionedProject = try await draft(sentence, fields(["ORCH"], steps: [step("ORCH", 2), step("PRESALES")]))
-        XCTAssertTrue(noMentionedProject.problems.contains { $0.contains("mentions project paper-boat") },
-                      "Got \(noMentionedProject.problems)")
+        #expect(noMentionedProject.problems.contains { $0.contains("mentions project paper-boat") }, "Got \(noMentionedProject.problems)")
     }
 
-    func testSharedProjectAndCodeName() async throws {
+    @Test func testSharedProjectAndCodeName() async throws {
         let ELM = try await draft("All ELM work is ELM", fields(["ELM"], steps: [step("ELM")]))
-        XCTAssertTrue(ELM.problems.isEmpty, "Got \(ELM.problems)")
-        XCTAssertEqual(ELM.rule.match.projects, ["ELM"])
-        XCTAssertEqual(ELM.rule.assign.map(\.code), ["ELM"])
+        #expect(ELM.problems.isEmpty, "Got \(ELM.problems)")
+        #expect(ELM.rule.match.projects == ["ELM"])
+        #expect(ELM.rule.assign.map(\.code) == ["ELM"])
 
         let LARK = try await draft("LARK to LARK", fields(["LARK"], steps: [step("LARK")]))
-        XCTAssertTrue(LARK.problems.isEmpty, "Got \(LARK.problems)")
-        XCTAssertEqual(LARK.rule.match.projects, ["LARK"])
-        XCTAssertEqual(LARK.rule.assign.map(\.code), ["LARK"])
+        #expect(LARK.problems.isEmpty, "Got \(LARK.problems)")
+        #expect(LARK.rule.match.projects == ["LARK"])
+        #expect(LARK.rule.assign.map(\.code) == ["LARK"])
 
         let ORCH = try await draft("ORCH up to 6 hours then ask me",
                                    fields(["ORCH"], steps: [step("ORCH", 6)]))
-        XCTAssertTrue(ORCH.problems.isEmpty, "Got \(ORCH.problems)")
-        XCTAssertEqual(ORCH.rule.match.projects, ["ORCH"])
-        XCTAssertEqual(ORCH.rule.assign.map(\.code), ["ORCH"])
-        XCTAssertTrue(ORCH.assumptions.contains { $0.contains("both the project and the code") })
+        #expect(ORCH.problems.isEmpty, "Got \(ORCH.problems)")
+        #expect(ORCH.rule.match.projects == ["ORCH"])
+        #expect(ORCH.rule.assign.map(\.code) == ["ORCH"])
+        #expect(ORCH.assumptions.contains { $0.contains("both the project and the code") })
     }
 
-    func testExceptAndButNotDays() async throws {
+    @Test func testExceptAndButNotDays() async throws {
         let allMinusFriday = Set(Weekday.allCases).subtracting([.fri])
         let except = try await draft("paper-boat goes to ORCH except on Fridays",
                                      fields(["paper-boat"], days: ["fri"], steps: [step("ORCH")]))
-        XCTAssertTrue(except.problems.isEmpty, "Got \(except.problems)")
-        XCTAssertEqual(Set(except.rule.when.days), allMinusFriday)
+        #expect(except.problems.isEmpty, "Got \(except.problems)")
+        #expect(Set(except.rule.when.days) == allMinusFriday)
 
         let butNot = try await draft("paper-boat goes to ORCH but not on Fridays",
                                      fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(butNot.problems.isEmpty, "Got \(butNot.problems)")
-        XCTAssertEqual(Set(butNot.rule.when.days), allMinusFriday)
+        #expect(butNot.problems.isEmpty, "Got \(butNot.problems)")
+        #expect(Set(butNot.rule.when.days) == allMinusFriday)
 
         let weekdaysExceptFriday = try await draft("paper-boat on weekdays except Friday goes to ORCH",
                                                    fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(weekdaysExceptFriday.problems.isEmpty, "Got \(weekdaysExceptFriday.problems)")
-        XCTAssertEqual(Set(weekdaysExceptFriday.rule.when.days), Set(Weekday.workdays).subtracting([.fri]))
+        #expect(weekdaysExceptFriday.problems.isEmpty, "Got \(weekdaysExceptFriday.problems)")
+        #expect(Set(weekdaysExceptFriday.rule.when.days) == Set(Weekday.workdays).subtracting([.fri]))
 
         let wrap = try await draft("paper-boat on Friday to Monday goes to ORCH",
                                    fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(wrap.problems.isEmpty, "Got \(wrap.problems)")
-        XCTAssertEqual(Set(wrap.rule.when.days), [.fri, .sat, .sun, .mon])
+        #expect(wrap.problems.isEmpty, "Got \(wrap.problems)")
+        #expect(Set(wrap.rule.when.days) == [.fri, .sat, .sun, .mon])
     }
 
-    func testDuringTheWeekAndNormalPhrases() async throws {
+    @Test func testDuringTheWeekAndNormalPhrases() async throws {
         let week = try await draft("paper-boat during the week goes to ORCH",
                                    fields(["paper-boat"], steps: [step("ORCH")]))
-        XCTAssertTrue(week.problems.isEmpty, "Got \(week.problems)")
-        XCTAssertEqual(Set(week.rule.when.days), Set(Weekday.workdays))
+        #expect(week.problems.isEmpty, "Got \(week.problems)")
+        #expect(Set(week.rule.when.days) == Set(Weekday.workdays))
 
         let bizDev = try await draft("Bluebird on weekdays 10am to 2pm: biz dev",
                                      fields(["Bluebird"], steps: [step("PRESALES")]))
-        XCTAssertTrue(bizDev.problems.isEmpty, "Got \(bizDev.problems)")
-        XCTAssertEqual(bizDev.rule.assign.map(\.code), ["PRESALES"])
+        #expect(bizDev.problems.isEmpty, "Got \(bizDev.problems)")
+        #expect(bizDev.rule.assign.map(\.code) == ["PRESALES"])
 
         let noMore = try await draft("paper-boat no more than 3 hours ORCH",
                                      fields(["paper-boat"], steps: [step("ORCH", 3)]))
-        XCTAssertTrue(noMore.problems.isEmpty, "Got \(noMore.problems)")
-        XCTAssertEqual(noMore.rule.assign.map(\.maxHoursPerDay), [3])
+        #expect(noMore.problems.isEmpty, "Got \(noMore.problems)")
+        #expect(noMore.rule.assign.map(\.maxHoursPerDay) == [3])
     }
 
-    func testCapOwnershipSplitting() async throws {
+    @Test func testCapOwnershipSplitting() async throws {
         let afterCode = try await draft("paper-boat goes to ORCH, 3 hours max, pre-sales",
                                         fields(["paper-boat"], steps: [step("ORCH", 3), step("PRESALES")]))
-        XCTAssertTrue(afterCode.problems.isEmpty, "Got \(afterCode.problems)")
-        XCTAssertEqual(afterCode.rule.assign.map(\.code), ["ORCH", "PRESALES"])
-        XCTAssertEqual(afterCode.rule.assign.map(\.maxHoursPerDay), [3, nil])
+        #expect(afterCode.problems.isEmpty, "Got \(afterCode.problems)")
+        #expect(afterCode.rule.assign.map(\.code) == ["ORCH", "PRESALES"])
+        #expect(afterCode.rule.assign.map(\.maxHoursPerDay) == [3, nil])
 
         let ambiguous = try await draft("paper-boat goes to ORCH or pre-sales 2 hours max",
                                         fields(["paper-boat"], steps: [step("ORCH", 2), step("PRESALES")]))
-        XCTAssertTrue(ambiguous.problems.contains { $0.contains("Cannot tell which code the cap") },
-                      "Got \(ambiguous.problems)")
+        #expect(ambiguous.problems.contains { $0.contains("Cannot tell which code the cap") }, "Got \(ambiguous.problems)")
     }
 
-    func testCodeMentionedByWordsInItsName() async throws {
+    @Test func testCodeMentionedByWordsInItsName() async throws {
         let sentence = "Bluebird on weekdays 10am to 2pm: all time to business development"
         let right = fields(["Bluebird"], days: weekdays, from: "10:00", to: "14:00", steps: [step("PRESALES")])
         let result = try await draft(sentence, right)
-        XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems)")
+        #expect(result.problems.isEmpty, "Got \(result.problems)")
 
         let wrong = fields(["Bluebird"], days: weekdays, from: "10:00", to: "14:00", steps: [step("INTERNAL")])
         let wrongResult = try await draft(sentence, wrong)
-        XCTAssertTrue(wrongResult.problems.contains { $0.localizedCaseInsensitiveContains("mentions code PRESALES") },
-                      "Got \(wrongResult.problems)")
+        #expect(wrongResult.problems.contains { $0.localizedCaseInsensitiveContains("mentions code PRESALES") }, "Got \(wrongResult.problems)")
     }
 
-    func testDuringTheDayDoesNotMeanWeekdays() async throws {
+    @Test func testDuringTheDayDoesNotMeanWeekdays() async throws {
         let sentence = "paper-boat during the day 9am to 5pm goes to ORCH"
         let right = fields(["paper-boat"], from: "09:00", to: "17:00", steps: [step("ORCH")])
         let result = try await draft(sentence, right)
-        XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems)")
-        XCTAssertTrue(result.assumptions.contains("Every day, because no days were given."))
+        #expect(result.problems.isEmpty, "Got \(result.problems)")
+        #expect(result.assumptions.contains("Every day, because no days were given."))
 
         let wrong = fields(["paper-boat"], days: weekdays, from: "09:00", to: "17:00", steps: [step("ORCH")])
         let wrongResult = try await draft(sentence, wrong)
-        XCTAssertTrue(wrongResult.problems.contains { $0.localizedCaseInsensitiveContains("mentions code") } == false)
-        XCTAssertTrue(wrongResult.problems.isEmpty, "Got \(wrongResult.problems)")
+        #expect(wrongResult.problems.contains { $0.localizedCaseInsensitiveContains("mentions code") } == false)
+        #expect(wrongResult.problems.isEmpty, "Got \(wrongResult.problems)")
     }
 
-    func testRuleValidatorMessagesAreIncluded() async throws {
+    @Test func testRuleValidatorMessagesAreIncluded() async throws {
         let sentence = "paper-boat on weekdays 8am to 6pm: first 2 hours ORCH, anything over that pre-sales"
         let unknownCode = fields(["paper-boat"], days: weekdays, from: "08:00", to: "18:00",
                                  steps: [step("ORCH", 2), step("GHOST")])
         let unknownCodeDraft = try await draft(sentence, unknownCode)
-        XCTAssertTrue(unknownCodeDraft.problems.contains("Unknown code: GHOST"))
+        #expect(unknownCodeDraft.problems.contains("Unknown code: GHOST"))
 
         let unknownProject = fields(["ghost-project"], days: weekdays, from: "08:00", to: "18:00",
                                     steps: [step("ORCH", 2), step("PRESALES")])
         let unknownProjectDraft = try await draft(sentence, unknownProject)
-        XCTAssertTrue(unknownProjectDraft.problems.contains("Unknown project: ghost-project"))
+        #expect(unknownProjectDraft.problems.contains("Unknown project: ghost-project"))
 
         let badCap = fields(["paper-boat"], steps: [step("ORCH")])
         let badCapDraft = try await draft("paper-boat goes to ORCH, 30 hours max", badCap)
-        XCTAssertTrue(badCapDraft.problems.contains("Invalid cap for ORCH: must be above 0 and at most 24"),
-                      "Got \(badCapDraft.problems)")
+        #expect(badCapDraft.problems.contains("Invalid cap for ORCH: must be above 0 and at most 24"), "Got \(badCapDraft.problems)")
 
         let afterUncapped = fields(["paper-boat"], steps: [step("ORCH"), step("PRESALES", 2)])
         let afterUncappedDraft = try await draft("paper-boat goes to ORCH or pre-sales 2 hours max", afterUncapped)
-        XCTAssertTrue(afterUncappedDraft.problems.contains("Steps after an uncapped step are never reached"),
-                      "Got \(afterUncappedDraft.problems)")
+        #expect(afterUncappedDraft.problems.contains("Steps after an uncapped step are never reached"), "Got \(afterUncappedDraft.problems)")
 
         let noSteps = fields(["paper-boat"], days: weekdays, from: "08:00", to: "18:00")
         let noStepsDraft = try await draft(sentence, noSteps)
-        XCTAssertTrue(noStepsDraft.problems.contains("Assign rule has no steps"))
+        #expect(noStepsDraft.problems.contains("Assign rule has no steps"))
     }
 
-    func testModelErrorIsPropagated() async {
+    @Test func testModelErrorIsPropagated() async {
         let drafter = RuleDrafter(model: ThrowingRuleModel())
         do {
             _ = try await drafter.draft("paper-boat on weekdays goes to ORCH", vocabulary: vocabulary)
-            XCTFail("Expected the model error to be thrown")
+            Issue.record("Expected the model error to be thrown")
         } catch is ThrowingRuleModel.Boom {
             // Expected.
         } catch {
-            XCTFail("Unexpected error: \(error)")
+            Issue.record("Unexpected error: \(error)")
         }
     }
 
-    func testOutsideFallbacksBeforeAndAfterMarker() async throws {
+    @Test func testOutsideFallbacksBeforeAndAfterMarker() async throws {
         let rightFields = fields(["paper-boat"], steps: [step("ORCH", 2), step("PRESALES")])
         let cases: [(String, Rule.Fallback)] = [
             ("paper-boat 8-6 weekdays ORCH max 2h then PRESALES, ignore it outside those hours", .ignore),
@@ -1233,25 +1220,23 @@ final class RuleDraftingTests: XCTestCase {
         ]
         for (sentence, expectedOutside) in cases {
             let result = try await draft(sentence, rightFields)
-            XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems) for \"\(sentence)\"")
-            XCTAssertEqual(result.rule.outsideWindow, expectedOutside, "For \"\(sentence)\"")
-            XCTAssertEqual(result.rule.leftover, .review, "For \"\(sentence)\"")
+            #expect(result.problems.isEmpty, "Got \(result.problems) for \"\(sentence)\"")
+            #expect(result.rule.outsideWindow == expectedOutside, "For \"\(sentence)\"")
+            #expect(result.rule.leftover == .review, "For \"\(sentence)\"")
         }
 
         let conflicting = try await draft(
             "paper-boat 8-6 weekdays ORCH max 2h then PRESALES, ignore it outside those hours, otherwise ask me",
             rightFields)
-        XCTAssertTrue(conflicting.problems.contains { $0.contains("conflicting fallbacks") },
-                      "Got \(conflicting.problems)")
+        #expect(conflicting.problems.contains { $0.contains("conflicting fallbacks") }, "Got \(conflicting.problems)")
 
         let ambiguous = try await draft(
             "paper-boat 8-6 weekdays ORCH max 2h then PRESALES, outside those hours ignore the rest",
             rightFields)
-        XCTAssertTrue(ambiguous.problems.contains { $0.contains("Could not tell whether the fallback") },
-                      "Got \(ambiguous.problems)")
+        #expect(ambiguous.problems.contains { $0.contains("Could not tell whether the fallback") }, "Got \(ambiguous.problems)")
     }
 
-    func testPerProjectCapsAreFlagged() async throws {
+    @Test func testPerProjectCapsAreFlagged() async throws {
         let rightFields = fields(["Bluebird", "ELM"], steps: [step("PRESALES", 2)])
         for sentence in [
             "Bluebird and ELM: 2 hours each to pre-sales",
@@ -1259,120 +1244,118 @@ final class RuleDraftingTests: XCTestCase {
             "Bluebird and ELM: each 2 hours to pre-sales",
         ] {
             let result = try await draft(sentence, rightFields)
-            XCTAssertTrue(result.problems.contains { $0.contains("A cap for each project is not supported") },
-                          "For \"\(sentence)\" got \(result.problems)")
+            #expect(result.problems.contains { $0.contains("A cap for each project is not supported") }, "For \"\(sentence)\" got \(result.problems)")
         }
 
         let eachDay = try await draft("Bluebird and ELM: 2 hours each day to pre-sales", rightFields)
-        XCTAssertTrue(eachDay.problems.isEmpty, "Got \(eachDay.problems)")
-        XCTAssertEqual(eachDay.rule.assign.map(\.maxHoursPerDay), [2])
+        #expect(eachDay.problems.isEmpty, "Got \(eachDay.problems)")
+        #expect(eachDay.rule.assign.map(\.maxHoursPerDay) == [2])
     }
 
-    func testCapValuesComeFromSentence() async throws {
+    @Test func testCapValuesComeFromSentence() async throws {
         let ninety = try await draft(
             "put 90 minutes a day of paper-boat on ORCH, then pre-sales",
             fields(["paper-boat"], steps: [step("ORCH", 9.0), step("PRESALES")]))
-        XCTAssertTrue(ninety.problems.isEmpty, "Got \(ninety.problems)")
-        XCTAssertEqual(ninety.rule.assign.map(\.maxHoursPerDay), [1.5, nil])
+        #expect(ninety.problems.isEmpty, "Got \(ninety.problems)")
+        #expect(ninety.rule.assign.map(\.maxHoursPerDay) == [1.5, nil])
 
         let invented = try await draft(
             "Paper-boat work Monday through Thursday, 9 to 5, goes to pre-sales",
             fields(["paper-boat"], steps: [step("PRESALES", 6.0)]))
-        XCTAssertTrue(invented.problems.isEmpty, "Got \(invented.problems)")
-        XCTAssertEqual(invented.rule.assign.map(\.maxHoursPerDay), [nil])
-        XCTAssertTrue(invented.assumptions.contains("9 to 5 read as 09:00 to 17:00."))
+        #expect(invented.problems.isEmpty, "Got \(invented.problems)")
+        #expect(invented.rule.assign.map(\.maxHoursPerDay) == [nil])
+        #expect(invented.assumptions.contains("9 to 5 read as 09:00 to 17:00."))
 
         let wrongValue = try await draft(
             "paper-boat: first 2 hours ORCH, then 3 hours pre-sales",
             fields(["paper-boat"], steps: [step("ORCH", 2.5), step("PRESALES", 3)]))
-        XCTAssertTrue(wrongValue.problems.isEmpty, "Got \(wrongValue.problems)")
-        XCTAssertEqual(wrongValue.rule.assign.map(\.maxHoursPerDay), [2, 3])
+        #expect(wrongValue.problems.isEmpty, "Got \(wrongValue.problems)")
+        #expect(wrongValue.rule.assign.map(\.maxHoursPerDay) == [2, 3])
     }
 
-    func testInternalPartialProjectName() async throws {
+    @Test func testInternalPartialProjectName() async throws {
         let Fabrikam = try await draft("Put Fabrikam on internal between 10am and 2:30pm",
                                         fields(["Fabrikam"], steps: [step("INTERNAL")]))
-        XCTAssertTrue(Fabrikam.problems.isEmpty, "Got \(Fabrikam.problems)")
-        XCTAssertEqual(Fabrikam.rule.match.projects, ["Fabrikam"])
-        XCTAssertEqual(Fabrikam.rule.assign.map(\.code), ["INTERNAL"])
-        XCTAssertEqual(Fabrikam.rule.when.from, "10:00")
-        XCTAssertEqual(Fabrikam.rule.when.to, "14:30")
+        #expect(Fabrikam.problems.isEmpty, "Got \(Fabrikam.problems)")
+        #expect(Fabrikam.rule.match.projects == ["Fabrikam"])
+        #expect(Fabrikam.rule.assign.map(\.code) == ["INTERNAL"])
+        #expect(Fabrikam.rule.when.from == "10:00")
+        #expect(Fabrikam.rule.when.to == "14:30")
 
         let ELM = try await draft(
             "First three hours of ELM go on ELM and whatever is left goes on internal",
             fields(["ELM"], steps: [step("ELM", 3), step("INTERNAL")]))
-        XCTAssertTrue(ELM.problems.isEmpty, "Got \(ELM.problems)")
-        XCTAssertEqual(ELM.rule.match.projects, ["ELM"])
-        XCTAssertEqual(ELM.rule.assign.map(\.code), ["ELM", "INTERNAL"])
-        XCTAssertEqual(ELM.rule.assign.map(\.maxHoursPerDay), [3, nil])
+        #expect(ELM.problems.isEmpty, "Got \(ELM.problems)")
+        #expect(ELM.rule.match.projects == ["ELM"])
+        #expect(ELM.rule.assign.map(\.code) == ["ELM", "INTERNAL"])
+        #expect(ELM.rule.assign.map(\.maxHoursPerDay) == [3, nil])
 
         let partialAlone = try await draft("internal work on weekdays goes to pre-sales",
                                            fields(["Company internal"], steps: [step("PRESALES")]))
-        XCTAssertTrue(partialAlone.problems.isEmpty, "Got \(partialAlone.problems)")
-        XCTAssertEqual(partialAlone.rule.match.projects, ["Company internal"])
+        #expect(partialAlone.problems.isEmpty, "Got \(partialAlone.problems)")
+        #expect(partialAlone.rule.match.projects == ["Company internal"])
 
         let fullWithOther = try await draft("Fabrikam and Company internal go to internal",
                                             fields(["Fabrikam", "Company internal"], steps: [step("INTERNAL")]))
-        XCTAssertTrue(fullWithOther.problems.isEmpty, "Got \(fullWithOther.problems)")
-        XCTAssertEqual(Set(fullWithOther.rule.match.projects), ["Fabrikam", "Company internal"])
+        #expect(fullWithOther.problems.isEmpty, "Got \(fullWithOther.problems)")
+        #expect(Set(fullWithOther.rule.match.projects) == ["Fabrikam", "Company internal"])
     }
 
-    func testColonListCapsAndWhateverIsLeft() async throws {
+    @Test func testColonListCapsAndWhateverIsLeft() async throws {
         let colon = try await draft("paper-boat: 1.5h ORCH, 2h ELM, remainder pre-sales",
                                     fields(["paper-boat"],
                                            steps: [step("ORCH", 1.5), step("ELM", 2), step("PRESALES")]))
-        XCTAssertTrue(colon.problems.isEmpty, "Got \(colon.problems)")
-        XCTAssertEqual(colon.rule.assign.map(\.code), ["ORCH", "ELM", "PRESALES"])
-        XCTAssertEqual(colon.rule.assign.map(\.maxHoursPerDay), [1.5, 2, nil])
+        #expect(colon.problems.isEmpty, "Got \(colon.problems)")
+        #expect(colon.rule.assign.map(\.code) == ["ORCH", "ELM", "PRESALES"])
+        #expect(colon.rule.assign.map(\.maxHoursPerDay) == [1.5, 2, nil])
 
         for phrase in ["whatever is left", "what's left"] {
             let sentence = "paper-boat: 1.5h ORCH, \(phrase) pre-sales"
             let right = fields(["paper-boat"], steps: [step("ORCH", 1.5), step("PRESALES")])
             let result = try await draft(sentence, right)
-            XCTAssertTrue(result.problems.isEmpty, "Got \(result.problems) for \"\(sentence)\"")
-            XCTAssertEqual(result.rule.assign.map(\.code), ["ORCH", "PRESALES"])
+            #expect(result.problems.isEmpty, "Got \(result.problems) for \"\(sentence)\"")
+            #expect(result.rule.assign.map(\.code) == ["ORCH", "PRESALES"])
 
             let dropped = fields(["paper-boat"], steps: [step("ORCH", 1.5)])
             let wrongResult = try await draft(sentence, dropped)
-            XCTAssertTrue(wrongResult.problems.contains { $0.contains("further step") },
-                          "Got \(wrongResult.problems) for \"\(sentence)\"")
+            #expect(wrongResult.problems.contains { $0.contains("further step") }, "Got \(wrongResult.problems) for \"\(sentence)\"")
         }
     }
 
-    func testAppleSchemaBuildsWhenAvailable() throws {
+    @Test func testAppleSchemaBuildsWhenAvailable() throws {
         #if canImport(FoundationModels)
         if #available(macOS 26, *) {
-            XCTAssertNoThrow(try AppleRuleSchema.schema(for: vocabulary))
+            #expect(throws: Never.self) { try AppleRuleSchema.schema(for: vocabulary) }
             let instructions = AppleRuleSchema.instructions(for: vocabulary)
-            XCTAssertTrue(instructions.contains("\"ELM work between 9 and 5 goes to ELM up to 4 hours, then internal\""))
-            XCTAssertTrue(instructions.contains("\"ignore anything on LARK\""))
-            XCTAssertTrue(instructions.contains("\"ORCH goes to ORCH, 6 hours max, check with me after that\""))
-            XCTAssertTrue(instructions.contains("not stated"))
+            #expect(instructions.contains("\"ELM work between 9 and 5 goes to ELM up to 4 hours, then internal\""))
+            #expect(instructions.contains("\"ignore anything on LARK\""))
+            #expect(instructions.contains("\"ORCH goes to ORCH, 6 hours max, check with me after that\""))
+            #expect(instructions.contains("not stated"))
         } else {
-            throw XCTSkip("FoundationModels needs macOS 26")
+            try Test.cancel("FoundationModels needs macOS 26")
         }
         #else
-        throw XCTSkip("FoundationModels is not available")
+        try Test.cancel("FoundationModels is not available")
         #endif
     }
 
-    func testHoursBeforeACodeStartsAreNotItsCap() async throws {
+    @Test func testHoursBeforeACodeStartsAreNotItsCap() async throws {
         let wrong = DraftFields(projects: ["paper-boat"], steps: [.init(code: "PRESALES", maxHoursPerDay: 2)])
         for sentence in ["paper-boat after 2 hours goes to pre-sales", "paper-boat over two hours goes to pre-sales",
                          "more than 2 hours of paper-boat goes to pre-sales"] {
             let result = try await draft(sentence, wrong)
-            XCTAssertFalse(result.problems.isEmpty, sentence)
+            #expect(!(result.problems.isEmpty))
         }
         let result = try await draft("paper-boat to pre-sales, no more than 2 hours", wrong)
-        XCTAssertEqual(result.problems, [])
+        #expect(result.problems == [])
     }
 
-    func testRealAppleModelOptIn() async throws {
+    @Test func testRealAppleModelOptIn() async throws {
         guard ProcessInfo.processInfo.environment["HOURS_TEST_APPLE_MODEL"] == "1" else {
-            throw XCTSkip("Set HOURS_TEST_APPLE_MODEL=1 to call the on-device model")
+            try Test.cancel("Set HOURS_TEST_APPLE_MODEL=1 to call the on-device model")
         }
         guard AppleRuleModel.isAvailable else {
-            throw XCTSkip("On-device model is not available")
+            try Test.cancel("On-device model is not available")
         }
 
         let model = AppleRuleModel()
@@ -1425,6 +1408,6 @@ final class RuleDraftingTests: XCTestCase {
         print("APPLE_MODEL_SUPPORTED total=\(sentenceCases.count) right=\(supportedRight) wrong=\(supportedWrong) flagged=\(supportedFlagged) wrongNotFlagged=\(supportedWrongNotFlagged)")
         print("APPLE_MODEL_ALL total=\(total) right=\(supportedRight) wrong=\(totalWrong) flagged=\(totalFlagged) wrongNotFlagged=\(wrongNotFlagged)")
         for failure in failures { print("APPLE_MODEL_DETAIL \(failure)") }
-        XCTAssertEqual(wrongNotFlagged, 0, "Some wrong drafts were not flagged")
+        #expect(wrongNotFlagged == 0, "Some wrong drafts were not flagged")
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import HoursCore
 import HoursStore
 import SyncClient
-import XCTest
+import Testing
 
 private final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     private let lock = NSLock()
@@ -21,18 +21,21 @@ private final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     }
 }
 
-final class SyncClientTests: XCTestCase {
+@Suite(.serialized)
+final class SyncClientTests {
     private var root: URL!
     private let base = Date(timeIntervalSince1970: 1_766_174_220.123)
 
-    override func setUpWithError() throws {
+    init() throws {
+
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("SyncClientTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         RecordingState.shared.clear()
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
@@ -71,34 +74,34 @@ final class SyncClientTests: XCTestCase {
                              file: StaticString = #filePath, line: UInt = #line) async {
         do {
             _ = try await client.sync()
-            XCTFail("expected \(expected)", file: file, line: line)
+            Issue.record("expected \(expected)")
         } catch let error as SyncError {
-            XCTAssertEqual(error, expected, file: file, line: line)
+            #expect(error == expected)
         } catch {
-            XCTFail("unexpected error \(error)", file: file, line: line)
+            Issue.record("unexpected error \(error)")
         }
     }
 
     // MARK: - TokenStore and address checks
 
-    func testTokenStoreProtocolAndKeychainDefaults() throws {
+    @Test func testTokenStoreProtocolAndKeychainDefaults() throws {
         let store = MemoryTokenStore()
-        XCTAssertNil(try store.read())
+        #expect(try store.read() == nil)
         try store.save("first")
-        XCTAssertEqual(try store.read(), "first")
+        #expect(try store.read() == "first")
         try store.save("second")
-        XCTAssertEqual(try store.read(), "second")
+        #expect(try store.read() == "second")
         try store.delete()
-        XCTAssertNil(try store.read())
+        #expect(try store.read() == nil)
         try store.delete()
 
-        XCTAssertEqual(KeychainTokenStore.defaultService, "com.dpalfery.workhours.sync")
+        #expect(KeychainTokenStore.defaultService == "com.dpalfery.workhours.sync")
         let keychain = KeychainTokenStore()
-        XCTAssertEqual(keychain.service, "com.dpalfery.workhours.sync")
-        XCTAssertEqual(KeychainTokenStore(service: "other", account: "acct").service, "other")
+        #expect(keychain.service == "com.dpalfery.workhours.sync")
+        #expect(KeychainTokenStore(service: "other", account: "acct").service == "other")
     }
 
-    func testBadAddressesAndLoopbackAcceptance() async throws {
+    @Test func testBadAddressesAndLoopbackAcceptance() async throws {
         let store = try await memoryStore("Alpha")
         let remoteHTTP = SyncClient(store: store, server: URL(string: "http://example.com")!,
                                     token: "t", session: fakeSession())
@@ -115,12 +118,12 @@ final class SyncClientTests: XCTestCase {
         let localhost = URL(string: "http://localhost:\(server.port)")!
         let client = SyncClient(store: store, server: localhost, token: "t", session: fakeSession())
         let report = try await client.sync()
-        XCTAssertEqual(report, SyncReport())
+        #expect(report == SyncReport())
     }
 
     // MARK: - Errors and redirects
 
-    func testErrorsAndRedirectIsNotFollowed() async throws {
+    @Test func testErrorsAndRedirectIsNotFollowed() async throws {
         let store = try await memoryStore("Alpha")
 
         let unauthorizedServer = FakeRegistry.shared.makeServer(token: "secret")
@@ -128,7 +131,7 @@ final class SyncClientTests: XCTestCase {
         let wrongToken = SyncClient(store: store, server: unauthorizedServer.baseURL,
                                     token: "wrong", session: fakeSession())
         await expectError(wrongToken, .unauthorized)
-        XCTAssertEqual(unauthorizedServer.requests.count, 1)
+        #expect(unauthorizedServer.requests.count == 1)
 
         let unreachableServer = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: unreachableServer.port) }
@@ -136,7 +139,7 @@ final class SyncClientTests: XCTestCase {
         let unreachable = SyncClient(store: store, server: unreachableServer.baseURL,
                                      token: "secret", session: fakeSession())
         await expectError(unreachable, .unreachable)
-        XCTAssertEqual(unreachableServer.requests.count, 1)
+        #expect(unreachableServer.requests.count == 1)
 
         let rejectedServer = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: rejectedServer.port) }
@@ -158,19 +161,19 @@ final class SyncClientTests: XCTestCase {
                                   token: "secret", session: fakeSession())
         do {
             _ = try await redirect.sync()
-            XCTFail("expected redirect to be refused")
+            Issue.record("expected redirect to be refused")
         } catch let error as SyncError {
-            XCTAssertEqual(error, .rejected("HTTP 302"))
+            #expect(error == .rejected("HTTP 302"))
         } catch {
-            XCTFail("unexpected error \(error)")
+            Issue.record("unexpected error \(error)")
         }
-        XCTAssertEqual(redirectServer.requests.count, 1)
-        XCTAssertTrue(otherServer.requests.isEmpty)
+        #expect(redirectServer.requests.count == 1)
+        #expect(otherServer.requests.isEmpty)
     }
 
     // MARK: - Paging and bytes
 
-    func testPullThenPushPagingAndNoLocalDetailInBytes() async throws {
+    @Test func testPullThenPushPagingAndNoLocalDetailInBytes() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
@@ -189,66 +192,66 @@ final class SyncClientTests: XCTestCase {
 
         let clientA = SyncClient(store: storeA, server: server.baseURL, token: "secret", session: fakeSession())
         let reportA = try await clientA.sync()
-        XCTAssertEqual(reportA.pushed, 4)
-        XCTAssertEqual(reportA.pulled, 0)
-        XCTAssertEqual(server.recordCount, 4)
+        #expect(reportA.pushed == 4)
+        #expect(reportA.pulled == 0)
+        #expect(server.recordCount == 4)
         let pendingA = try await storeA.pendingRecords(limit: 100)
-        XCTAssertTrue(pendingA.isEmpty)
+        #expect(pendingA.isEmpty)
 
         let requestsA = server.requests
-        XCTAssertGreaterThanOrEqual(requestsA.count, 2)
-        XCTAssertTrue(requestsA.first?.path.hasSuffix("/v1/pull") ?? false)
-        XCTAssertTrue(requestsA.dropFirst().allSatisfy { $0.path.hasSuffix("/v1/push") })
+        #expect(requestsA.count >= 2)
+        #expect(requestsA.first?.path.hasSuffix("/v1/pull") ?? false)
+        #expect(requestsA.dropFirst().allSatisfy { $0.path.hasSuffix("/v1/push") })
         for request in requestsA where request.path.hasSuffix("/v1/push") {
             let text = String(decoding: request.body, as: UTF8.self)
-            XCTAssertFalse(text.contains("localDetail"))
-            XCTAssertFalse(text.contains("secret subject alpha"))
-            XCTAssertFalse(text.contains("secret prompt beta"))
-            XCTAssertFalse(text.contains("private page title"))
-            let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
-            let records = try XCTUnwrap(json["records"] as? [[String: Any]])
-            XCTAssertFalse(records.isEmpty)
+            #expect(!(text.contains("localDetail")))
+            #expect(!(text.contains("secret subject alpha")))
+            #expect(!(text.contains("secret prompt beta")))
+            #expect(!(text.contains("private page title")))
+            let json = try #require(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+            let records = try #require(json["records"] as? [[String: Any]])
+            #expect(!(records.isEmpty))
             for record in records where (record["table"] as? String) == "evidence" {
-                let body = try XCTUnwrap(record["body"] as? [String: Any])
+                let body = try #require(record["body"] as? [String: Any])
                 for (key, value) in body {
-                    XCTAssertTrue(value is String || value is NSNull, "\(key) has wrong type")
+                    #expect(value is String || value is NSNull, "\(key) has wrong type")
                 }
-                let id = try XCTUnwrap(body["id"] as? String)
-                let start = try XCTUnwrap(body["start"] as? String)
-                XCTAssertNotNil(start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"#,
-                                            options: .regularExpression), start)
+                let id = try #require(body["id"] as? String)
+                let start = try #require(body["start"] as? String)
+                #expect(start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"#,
+                                            options: .regularExpression) != nil)
                 let expected = id == "e1" ? base : id == "e2"
                     ? base.addingTimeInterval(30) : base.addingTimeInterval(60)
-                XCTAssertEqual(start, isoString(expected))
-                XCTAssertEqual(body["end"] as? String, isoString(expected))
+                #expect(start == isoString(expected))
+                #expect(body["end"] as? String == isoString(expected))
             }
         }
 
         let localOnA = try await storeA.evidence(in: interval)
-        XCTAssertEqual(localOnA.first { $0.id == "e1" }?.localDetail, "secret subject alpha")
+        #expect(localOnA.first { $0.id == "e1" }?.localDetail == "secret subject alpha")
 
         let storeB = try await memoryStore("Beta")
         server.setPullLimitOverride(2)
         server.clearRequests()
         let clientB = SyncClient(store: storeB, server: server.baseURL, token: "secret", session: fakeSession())
         let reportB = try await clientB.sync()
-        XCTAssertEqual(reportB.pulled, 4)
-        XCTAssertEqual(reportB.pushed, 0)
+        #expect(reportB.pulled == 4)
+        #expect(reportB.pushed == 0)
         let pullRequests = server.requests.filter { $0.path.hasSuffix("/v1/pull") }
-        XCTAssertEqual(pullRequests.count, 2)
-        XCTAssertEqual(pullRequests[0].query["since"], "0")
-        XCTAssertNotEqual(pullRequests[1].query["since"], "0")
+        #expect(pullRequests.count == 2)
+        #expect(pullRequests[0].query["since"] == "0")
+        #expect(pullRequests[1].query["since"] != "0")
 
         let evidenceB = try await storeB.evidence(in: interval)
-        XCTAssertEqual(Set(evidenceB.map(\.id)), ["e1", "e2", "e3"])
-        XCTAssertTrue(evidenceB.allSatisfy { $0.localDetail == nil })
+        #expect(Set(evidenceB.map(\.id)) == ["e1", "e2", "e3"])
+        #expect(evidenceB.allSatisfy { $0.localDetail == nil })
         let projectsB = try await storeB.projects()
-        XCTAssertEqual(projectsB[0].patterns, projects[0].patterns)
+        #expect(projectsB[0].patterns == projects[0].patterns)
         let check39 = try await storeB.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(check39)
+        #expect(check39)
     }
 
-    func testPushPagesOverTwoThousandRecords() async throws {
+    @Test func testPushPagesOverTwoThousandRecords() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let store = try await memoryStore("Alpha")
@@ -262,23 +265,23 @@ final class SyncClientTests: XCTestCase {
 
         let client = SyncClient(store: store, server: server.baseURL, token: "secret", session: fakeSession())
         let report = try await client.sync()
-        XCTAssertEqual(report.pushed, 2001)
-        XCTAssertEqual(server.recordCount, 2001)
+        #expect(report.pushed == 2001)
+        #expect(server.recordCount == 2001)
         let pushes = server.requests.filter { $0.path.hasSuffix("/v1/push") }
-        XCTAssertEqual(pushes.count, 2)
-        let first = try XCTUnwrap(try JSONSerialization.jsonObject(with: pushes[0].body) as? [String: Any])
-        let firstRecords = try XCTUnwrap(first["records"] as? [Any])
-        XCTAssertEqual(firstRecords.count, 2000)
-        let second = try XCTUnwrap(try JSONSerialization.jsonObject(with: pushes[1].body) as? [String: Any])
-        let secondRecords = try XCTUnwrap(second["records"] as? [Any])
-        XCTAssertEqual(secondRecords.count, 1)
+        #expect(pushes.count == 2)
+        let first = try #require(try JSONSerialization.jsonObject(with: pushes[0].body) as? [String: Any])
+        let firstRecords = try #require(first["records"] as? [Any])
+        #expect(firstRecords.count == 2000)
+        let second = try #require(try JSONSerialization.jsonObject(with: pushes[1].body) as? [String: Any])
+        let secondRecords = try #require(second["records"] as? [Any])
+        #expect(secondRecords.count == 1)
         let check38 = try await store.pendingRecords(limit: 10).isEmpty
-        XCTAssertTrue(check38)
+        #expect(check38)
     }
 
     // MARK: - Offline edits, conflicts, deletes
 
-    func testOfflineEditsBothWaysConvergeAndDeletesPropagate() async throws {
+    @Test func testOfflineEditsBothWaysConvergeAndDeletesPropagate() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let storeA = try await memoryStore("Alpha")
@@ -309,28 +312,28 @@ final class SyncClientTests: XCTestCase {
         let clientB = SyncClient(store: storeB, server: server.baseURL, token: "secret", session: fakeSession())
         _ = try await clientA.sync()
         let reportB = try await clientB.sync()
-        XCTAssertGreaterThan(reportB.pulled, 0)
-        XCTAssertGreaterThan(reportB.pushed, 0)
+        #expect(reportB.pulled > 0)
+        #expect(reportB.pushed > 0)
         _ = try await clientA.sync()
 
         let namesA = try await storeA.projects().map(\.name)
         let namesB = try await storeB.projects().map(\.name)
-        XCTAssertEqual(namesA, namesB)
+        #expect(namesA == namesB)
         let pA = try await storeA.projects()
-        XCTAssertTrue(pA.first { $0.name == "LARK" }?.patterns.contains("alpha-edit") ?? false)
-        XCTAssertTrue(pA.first { $0.name == "ORCH" }?.patterns.contains("beta-edit") ?? false)
+        #expect(pA.first { $0.name == "LARK" }?.patterns.contains("alpha-edit") ?? false)
+        #expect(pA.first { $0.name == "ORCH" }?.patterns.contains("beta-edit") ?? false)
         let check37 = Set(try await storeA.evidence(in: interval).map(\.id))
-        XCTAssertEqual(check37, ["commitA", "promptB"])
+        #expect(check37 == ["commitA", "promptB"])
         let check36 = Set(try await storeB.evidence(in: interval).map(\.id))
-        XCTAssertEqual(check36, ["commitA", "promptB"])
+        #expect(check36 == ["commitA", "promptB"])
         let check35 = Set(try await storeA.corrections(in: interval).map(\.id))
-        XCTAssertEqual(check35, [correctionA.id, correctionB.id])
+        #expect(check35 == [correctionA.id, correctionB.id])
         let check34 = Set(try await storeB.corrections(in: interval).map(\.id))
-        XCTAssertEqual(check34, [correctionA.id, correctionB.id])
+        #expect(check34 == [correctionA.id, correctionB.id])
         let check33 = try await storeA.pendingRecords(limit: 500).isEmpty
-        XCTAssertTrue(check33)
+        #expect(check33)
         let check32 = try await storeB.pendingRecords(limit: 500).isEmpty
-        XCTAssertTrue(check32)
+        #expect(check32)
 
         // Reordering propagates.
         var reordered = try await storeA.projects()
@@ -339,27 +342,27 @@ final class SyncClientTests: XCTestCase {
         _ = try await clientA.sync()
         _ = try await clientB.sync()
         let check31 = try await storeA.projects().map(\.name)
-        XCTAssertEqual(check31, reordered.map(\.name))
+        #expect(check31 == reordered.map(\.name))
         let check30 = try await storeB.projects().map(\.name)
-        XCTAssertEqual(check30, reordered.map(\.name))
+        #expect(check30 == reordered.map(\.name))
 
         // Same field edited on both Macs: the later edit wins on both.
         var editA = try await storeA.projects()
-        let indexA = try XCTUnwrap(editA.firstIndex { $0.name == "LARK" })
+        let indexA = try #require(editA.firstIndex { $0.name == "LARK" })
         editA[indexA].patterns = ["fromA"]
         try await storeA.saveProjects(editA)
         _ = try await clientA.sync()
         _ = try await clientB.sync()
         var editB = try await storeB.projects()
-        let indexB = try XCTUnwrap(editB.firstIndex { $0.name == "LARK" })
+        let indexB = try #require(editB.firstIndex { $0.name == "LARK" })
         editB[indexB].patterns = ["fromB"]
         try await storeB.saveProjects(editB)
         _ = try await clientB.sync()
         _ = try await clientA.sync()
         let patternA = try await storeA.projects().first { $0.name == "LARK" }?.patterns
         let patternB = try await storeB.projects().first { $0.name == "LARK" }?.patterns
-        XCTAssertEqual(patternA, ["fromB"])
-        XCTAssertEqual(patternB, ["fromB"])
+        #expect(patternA == ["fromB"])
+        #expect(patternB == ["fromB"])
 
         // Delete and correction removal propagate.
         var withoutLARK = try await storeA.projects()
@@ -370,23 +373,23 @@ final class SyncClientTests: XCTestCase {
         _ = try await clientB.sync()
         let afterA = try await storeA.projects()
         let afterB = try await storeB.projects()
-        XCTAssertEqual(afterA, afterB)
-        XCTAssertFalse(afterA.contains { $0.name == "LARK" })
+        #expect(afterA == afterB)
+        #expect(!(afterA.contains { $0.name == "LARK" }))
         let check29 = try await storeA.corrections(in: interval).map(\.id)
-        XCTAssertEqual(check29, [correctionB.id])
+        #expect(check29 == [correctionB.id])
         let check28 = try await storeB.corrections(in: interval).map(\.id)
-        XCTAssertEqual(check28, [correctionB.id])
+        #expect(check28 == [correctionB.id])
         _ = try await clientA.sync()
         _ = try await clientB.sync()
         let check27 = try await storeA.projects().contains { $0.name == "LARK" }
-        XCTAssertFalse(check27)
+        #expect(!(check27))
         let check26 = try await storeA.pendingRecords(limit: 500).isEmpty
-        XCTAssertTrue(check26)
+        #expect(check26)
         let check25 = try await storeB.pendingRecords(limit: 500).isEmpty
-        XCTAssertTrue(check25)
+        #expect(check25)
     }
 
-    func testSharedEvidenceDoesNotPingPong() async throws {
+    @Test func testSharedEvidenceDoesNotPingPong() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let storeA = try await memoryStore("Alpha")
@@ -399,40 +402,40 @@ final class SyncClientTests: XCTestCase {
         let clientA = SyncClient(store: storeA, server: server.baseURL, token: "secret", session: fakeSession())
         let clientB = SyncClient(store: storeB, server: server.baseURL, token: "secret", session: fakeSession())
         let reportA = try await clientA.sync()
-        XCTAssertEqual(reportA.pushed, 1)
+        #expect(reportA.pushed == 1)
         let reportB1 = try await clientB.sync()
-        XCTAssertEqual(reportB1.pulled, 1)
+        #expect(reportB1.pulled == 1)
 
         let before = server.stored("evidence", "shared")
-        XCTAssertEqual(before?.machine, "Alpha")
+        #expect(before?.machine == "Alpha")
         let check24 = try await storeB.evidence(in: interval).first?.localDetail
-        XCTAssertEqual(check24, nil)
+        #expect(check24 == nil)
         try await storeB.replaceEvidence([
             evidence("shared", kind: .call, start: base.addingTimeInterval(5), machine: "Beta", detail: "B detail"),
         ], kinds: [.call], in: interval)
         let check23 = try await storeB.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(check23)
+        #expect(check23)
         let onB = try await storeB.evidence(in: interval)
-        XCTAssertEqual(onB.first?.machine, "Alpha")
-        XCTAssertEqual(onB.first?.localDetail, "B detail")
+        #expect(onB.first?.machine == "Alpha")
+        #expect(onB.first?.localDetail == "B detail")
 
         let reportB2 = try await clientB.sync()
-        XCTAssertEqual(reportB2.pushed, 0)
+        #expect(reportB2.pushed == 0)
         let afterB = server.stored("evidence", "shared")
-        XCTAssertEqual(afterB?.machine, before?.machine)
-        XCTAssertEqual(afterB?.updatedAt, before?.updatedAt)
+        #expect(afterB?.machine == before?.machine)
+        #expect(afterB?.updatedAt == before?.updatedAt)
 
         let reportA2 = try await clientA.sync()
-        XCTAssertEqual(reportA2.pushed, 0)
+        #expect(reportA2.pushed == 0)
         let onA = try await storeA.evidence(in: interval)
-        XCTAssertEqual(onA.first?.machine, "Alpha")
-        XCTAssertEqual(onA.first?.localDetail, "A detail")
+        #expect(onA.first?.machine == "Alpha")
+        #expect(onA.first?.localDetail == "A detail")
         let reportB3 = try await clientB.sync()
-        XCTAssertEqual(reportB3.pushed, 0)
-        XCTAssertEqual(server.stored("evidence", "shared")?.updatedAt, before?.updatedAt)
+        #expect(reportB3.pushed == 0)
+        #expect(server.stored("evidence", "shared")?.updatedAt == before?.updatedAt)
     }
 
-    func testClockSkewLocalEditWinsOverFutureRecord() async throws {
+    @Test func testClockSkewLocalEditWinsOverFutureRecord() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let future = Date(timeIntervalSince1970: 4_102_444_800)
@@ -442,33 +445,33 @@ final class SyncClientTests: XCTestCase {
         let store = try await memoryStore("Beta")
         let client = SyncClient(store: store, server: server.baseURL, token: "secret", session: fakeSession())
         let pull = try await client.sync()
-        XCTAssertEqual(pull.pulled, 1)
+        #expect(pull.pulled == 1)
         let check22 = try await store.codes().contains { $0.code == "FUTURE" }
-        XCTAssertTrue(check22)
+        #expect(check22)
         let check21 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(check21)
+        #expect(check21)
 
         var codes = try await store.codes()
-        let index = try XCTUnwrap(codes.firstIndex { $0.code == "FUTURE" })
+        let index = try #require(codes.firstIndex { $0.code == "FUTURE" })
         codes[index].name = "Edited by B"
         try await store.saveCodes(codes)
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(pending.map(\.id), ["FUTURE"])
-        XCTAssertGreaterThan(pending[0].updatedAt, future)
+        #expect(pending.map(\.id) == ["FUTURE"])
+        #expect(pending[0].updatedAt > future)
 
         let push = try await client.sync()
-        XCTAssertEqual(push.pushed, 1)
+        #expect(push.pushed == 1)
         let stored = server.stored("codes", "FUTURE")
-        XCTAssertEqual(stored?.machine, "Beta")
-        let storedDate = try XCTUnwrap(stored?.updatedAt)
-        XCTAssertGreaterThan(storedDate, future)
+        #expect(stored?.machine == "Beta")
+        let storedDate = try #require(stored?.updatedAt)
+        #expect(storedDate > future)
         let check20 = try await store.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(check20)
+        #expect(check20)
     }
 
     // MARK: - Failures and replaced server database
 
-    func testFailedSyncPartWayResumes() async throws {
+    @Test func testFailedSyncPartWayResumes() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
@@ -488,20 +491,19 @@ final class SyncClientTests: XCTestCase {
         server.failNetwork(onRequests: [2])
         await expectError(clientB, .unreachable)
         let partial = try await storeB.evidence(in: interval)
-        XCTAssertEqual(partial.count, 2)
+        #expect(partial.count == 2)
         let partialState = try await storeB.syncState()
-        XCTAssertEqual(partialState.cursor, 2)
-        XCTAssertNotNil(partialState.store)
+        #expect(partialState.cursor == 2)
+        #expect(partialState.store != nil)
 
         server.clearFailures()
         server.clearRequests()
         let resumed = try await clientB.sync()
-        XCTAssertEqual(resumed.pulled, 3)
-        XCTAssertEqual(resumed.pushed, 0)
-        XCTAssertEqual(server.requests.first?.query["since"], "2")
+        #expect(resumed.pulled == 3)
+        #expect(resumed.pushed == 0)
+        #expect(server.requests.first?.query["since"] == "2")
         let check19 = Set(try await storeB.evidence(in: interval).map(\.id))
-        XCTAssertEqual(check19,
-                       Set((0..<5).map { "r\($0)" }))
+        #expect(check19 == Set((0..<5).map { "r\($0)" }))
 
         // A push that fails leaves the outbox intact for the next call.
         let storeC = try await memoryStore("Gamma")
@@ -515,16 +517,16 @@ final class SyncClientTests: XCTestCase {
         server.failNetwork(onRequests: [2])
         await expectError(clientC, .unreachable)
         let check18 = try await storeC.pendingRecords(limit: 100).count
-        XCTAssertEqual(check18, 2)
+        #expect(check18 == 2)
         server.clearFailures()
         let pushed = try await clientC.sync()
-        XCTAssertEqual(pushed.pushed, 2)
+        #expect(pushed.pushed == 2)
         let check17 = try await storeC.pendingRecords(limit: 100).isEmpty
-        XCTAssertTrue(check17)
-        XCTAssertEqual(server.recordCount, 7)
+        #expect(check17)
+        #expect(server.recordCount == 7)
     }
 
-    func testReplacedServerDatabaseResetsCursorAndRequeuesEverything() async throws {
+    @Test func testReplacedServerDatabaseResetsCursorAndRequeuesEverything() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
@@ -544,39 +546,39 @@ final class SyncClientTests: XCTestCase {
         _ = try await clientB.sync()
         _ = try await clientA.sync()
         let oldState = try await storeA.syncState()
-        XCTAssertNotNil(oldState.store)
-        XCTAssertGreaterThan(oldState.cursor, 0)
+        #expect(oldState.store != nil)
+        #expect(oldState.cursor > 0)
 
         server.replaceStore(newID: "store-fresh")
         let replacedA = try await clientA.sync()
-        XCTAssertGreaterThan(replacedA.pushed, 0)
-        XCTAssertEqual(server.storeIdentifier, "store-fresh")
-        XCTAssertEqual(server.stored("evidence", "shared")?.machine, "Alpha")
-        XCTAssertNotNil(server.stored("corrections", correction.id.uuidString))
+        #expect(replacedA.pushed > 0)
+        #expect(server.storeIdentifier == "store-fresh")
+        #expect(server.stored("evidence", "shared")?.machine == "Alpha")
+        #expect(server.stored("corrections", correction.id.uuidString) != nil)
         let newState = try await storeA.syncState()
-        XCTAssertEqual(newState.store, "store-fresh")
-        XCTAssertNotEqual(newState.store, oldState.store)
+        #expect(newState.store == "store-fresh")
+        #expect(newState.store != oldState.store)
         let check16 = try await storeA.pendingRecords(limit: 1000).isEmpty
-        XCTAssertTrue(check16)
+        #expect(check16)
 
         let replacedB = try await clientB.sync()
-        XCTAssertGreaterThan(replacedB.pulled, 0)
+        #expect(replacedB.pulled > 0)
         let check15 = try await storeB.syncState().store
-        XCTAssertEqual(check15, "store-fresh")
+        #expect(check15 == "store-fresh")
         let check14 = Set(try await storeB.evidence(in: interval).map(\.id))
-        XCTAssertEqual(check14, ["shared"])
+        #expect(check14 == ["shared"])
         let check13 = try await storeB.corrections(in: interval)
-        XCTAssertEqual(check13, [correction])
+        #expect(check13 == [correction])
         let check12 = try await storeB.projects().first { $0.name == "LARK" }?.patterns.contains("custom") ?? false
-        XCTAssertTrue(check12)
+        #expect(check12)
         let check10 = try await storeB.projects().count
         let check11 = try await storeA.projects().count
-        XCTAssertEqual(check10, check11)
+        #expect(check10 == check11)
         let check9 = try await storeB.pendingRecords(limit: 1000).isEmpty
-        XCTAssertTrue(check9)
+        #expect(check9)
     }
 
-    func testARefusedRecordDoesNotHoldUpTheOthers() async throws {
+    @Test func testARefusedRecordDoesNotHoldUpTheOthers() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let store = try await memoryStore("Alpha")
@@ -588,12 +590,12 @@ final class SyncClientTests: XCTestCase {
         let client = SyncClient(store: store, server: server.baseURL, token: "secret", session: fakeSession())
         await expectError(client, .rejected("1 item could not be synced: record 0: string too long"))
         let left = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(left.map(\.id), ["long"])
-        XCTAssertNotNil(server.stored("evidence", "ok8"))
-        XCTAssertNil(server.stored("evidence", "long"))
+        #expect(left.map(\.id) == ["long"])
+        #expect(server.stored("evidence", "ok8") != nil)
+        #expect(server.stored("evidence", "long") == nil)
     }
 
-    func testAServiceReplacedBetweenPullAndPushStartsOver() async throws {
+    @Test func testAServiceReplacedBetweenPullAndPushStartsOver() async throws {
         let server = FakeRegistry.shared.makeServer(token: "secret")
         defer { FakeRegistry.shared.remove(port: server.port) }
         let store = try await memoryStore("Alpha")
@@ -606,22 +608,22 @@ final class SyncClientTests: XCTestCase {
         // The pull still sees the old database; the push reply comes from the new one.
         try await store.replaceEvidence([evidence("two", start: base, machine: "Alpha")], kinds: [.commit],
                                         in: interval, keepingMissing: true)
-        let oldStore = try XCTUnwrap(old.store)
+        let oldStore = try #require(old.store)
         server.enqueueForced(FakeHTTPResponse(status: 200, body: Data(
             #"{"records":[],"seq":\#(old.cursor),"more":false,"store":"\#(oldStore)"}"#.utf8)))
         server.replaceStore(newID: "store-fresh")
         _ = try await client.sync()
         let state = try await store.syncState()
-        XCTAssertEqual(state.store, "store-fresh")
-        XCTAssertNotNil(server.stored("evidence", "one"), "everything is sent again")
-        XCTAssertNotNil(server.stored("evidence", "two"))
+        #expect(state.store == "store-fresh")
+        #expect(server.stored("evidence", "one") != nil)
+        #expect(server.stored("evidence", "two") != nil)
         let left = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(left.isEmpty)
+        #expect(left.isEmpty)
     }
 
     // MARK: - Real service
 
-    func testRealServiceTwoWaySyncAndReplacedDatabase() async throws {
+    @Test func testRealServiceTwoWaySyncAndReplacedDatabase() async throws {
         let token = "test-token-\(UUID().uuidString)"
         let port = try freeLocalPort()
         var server: RunningServer? = try RunningServer(port: port, token: token, tempDir: root, name: "hours")
@@ -644,40 +646,39 @@ final class SyncClientTests: XCTestCase {
         projects[0].patterns.append("real-edit")
         try await storeA.saveProjects(projects)
 
-        let serverURL = try XCTUnwrap(server?.url)
+        let serverURL = try #require(server?.url)
         let sessionA = recordingSession()
         let sessionB = recordingSession()
         let clientA = SyncClient(store: storeA, server: serverURL, token: token, session: sessionA)
         let clientB = SyncClient(store: storeB, server: serverURL, token: token, session: sessionB)
 
         let reportA = try await clientA.sync()
-        XCTAssertGreaterThan(reportA.pushed, 0)
+        #expect(reportA.pushed > 0)
         let reportB = try await clientB.sync()
-        XCTAssertGreaterThan(reportB.pulled, 0)
+        #expect(reportB.pulled > 0)
         let check8 = try await storeB.evidence(in: interval).count
-        XCTAssertEqual(check8, 2)
+        #expect(check8 == 2)
         let check7 = try await storeB.evidence(in: interval).allSatisfy { $0.localDetail == nil }
-        XCTAssertTrue(check7)
+        #expect(check7)
         let check6 = try await storeA.evidence(in: interval).first { $0.id == "real-e1" }?.localDetail
-        XCTAssertEqual(check6,
-                       "private real subject 98765")
+        #expect(check6 == "private real subject 98765")
         let check5 = try await storeB.corrections(in: interval)
-        XCTAssertEqual(check5, [correction])
+        #expect(check5 == [correction])
         let check4 = try await storeB.projects().first { $0.name == "LARK" }?.patterns.contains("real-edit") ?? false
-        XCTAssertTrue(check4)
+        #expect(check4)
 
         let bodies = RecordingState.shared.recordedBodies
-        XCTAssertFalse(bodies.isEmpty)
+        #expect(!(bodies.isEmpty))
         let allText = bodies.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
-        XCTAssertFalse(allText.contains("localDetail"))
-        XCTAssertFalse(allText.contains("private real subject 98765"))
-        XCTAssertFalse(allText.contains("private call title 54321"))
-        XCTAssertTrue(allText.contains(#""start":"20"#))
+        #expect(!(allText.contains("localDetail")))
+        #expect(!(allText.contains("private real subject 98765")))
+        #expect(!(allText.contains("private call title 54321")))
+        #expect(allText.contains(#""start":"20"#))
 
         let stateA = try await storeA.syncState()
         let stateB = try await storeB.syncState()
-        XCTAssertNotNil(stateA.store)
-        XCTAssertEqual(stateA.store, stateB.store)
+        #expect(stateA.store != nil)
+        #expect(stateA.store == stateB.store)
 
         let wrong = SyncClient(store: storeA, server: serverURL, token: "wrong-token", session: sessionA)
         await expectError(wrong, .unauthorized)
@@ -693,27 +694,29 @@ final class SyncClientTests: XCTestCase {
         let newClientA = SyncClient(store: storeA, server: newServer.url, token: token, session: sessionA)
         let newClientB = SyncClient(store: storeB, server: newServer.url, token: token, session: sessionB)
         let replacedA = try await newClientA.sync()
-        XCTAssertGreaterThan(replacedA.pushed, 0)
+        #expect(replacedA.pushed > 0)
         let replacedStateA = try await storeA.syncState()
-        XCTAssertNotNil(replacedStateA.store)
-        XCTAssertNotEqual(replacedStateA.store, stateA.store)
+        #expect(replacedStateA.store != nil)
+        #expect(replacedStateA.store != stateA.store)
 
         let replacedB = try await newClientB.sync()
-        XCTAssertGreaterThan(replacedB.pulled, 0)
+        #expect(replacedB.pulled > 0)
         let check3 = Set(try await storeB.evidence(in: interval).map(\.id))
-        XCTAssertEqual(check3, ["real-e1", "real-e2"])
+        #expect(check3 == ["real-e1", "real-e2"])
         let check2 = try await storeB.corrections(in: interval)
-        XCTAssertEqual(check2, [correction])
+        #expect(check2 == [correction])
         let replacedProject = try await storeB.projects().first { $0.name == "LARK" }?.patterns.contains("real-edit") ?? false
-        XCTAssertTrue(replacedProject)
+        #expect(replacedProject)
         let replacedStore = try await storeB.syncState().store
-        XCTAssertEqual(replacedStore, replacedStateA.store)
+        #expect(replacedStore == replacedStateA.store)
         let replacedClean = try await storeB.evidence(in: interval).allSatisfy { $0.localDetail == nil }
-        XCTAssertTrue(replacedClean)
+        #expect(replacedClean)
         let replacedBodies = RecordingState.shared.recordedBodies
+        #expect(!(replacedBodies.isEmpty))
         let replacedText = replacedBodies.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
-        XCTAssertFalse(replacedText.contains("localDetail"))
-        XCTAssertFalse(replacedText.contains("private real subject 98765"))
+        #expect(!(replacedText.isEmpty))
+        #expect(!(replacedText.contains("localDetail")))
+        #expect(!(replacedText.contains("private real subject 98765")))
     }
 }
 

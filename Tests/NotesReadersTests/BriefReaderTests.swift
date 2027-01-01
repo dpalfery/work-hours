@@ -1,4 +1,5 @@
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import NotesReaders
 
@@ -7,7 +8,7 @@ final class BriefReaderTests: NotesTestBase {
     private let wholeDay = NotesTestSupport.interval("2026-12-04", from: 0, to: 1440)
     private let briefPath = "1-Personal/Morning-brief/Daily Brief — 2026-12-04.md"
 
-    func testReadsMeetingsSectionAndSkipsCancelled() throws {
+    @Test func testReadsMeetingsSectionAndSkipsCancelled() throws {
         let text = """
         # Morning Brief
         ## Notes
@@ -23,18 +24,18 @@ final class BriefReaderTests: NotesTestBase {
         try write(briefPath, text)
         let result = try NotesTestSupport.briefReader().read(wholeDay, context: context)
         let meetings = result.evidence.sorted { $0.start < $1.start }
-        XCTAssertEqual(meetings.count, 2)
-        XCTAssertEqual(meetings.map(\.kind), [.plannedMeeting, .plannedMeeting])
-        XCTAssertEqual(meetings.map(\.project), ["Bluebird", "Harbor"])
-        XCTAssertEqual(meetings[0].start, date(day, 9 * 60))
-        XCTAssertEqual(meetings[0].end, date(day, 9 * 60 + 30))
-        XCTAssertEqual(meetings[1].start, date(day, 11 * 60 + 30))
-        XCTAssertEqual(meetings[1].end, date(day, 13 * 60 + 30))
-        XCTAssertEqual(meetings[0].localDetail, "Bluebird sync")
-        XCTAssertEqual(meetings[0].machine, "TestMac")
+        #expect(meetings.count == 2)
+        #expect(meetings.map(\.kind) == [.plannedMeeting, .plannedMeeting])
+        #expect(meetings.map(\.project) == ["Bluebird", "Harbor"])
+        #expect(meetings[0].start == date(day, 9 * 60))
+        #expect(meetings[0].end == date(day, 9 * 60 + 30))
+        #expect(meetings[1].start == date(day, 11 * 60 + 30))
+        #expect(meetings[1].end == date(day, 13 * 60 + 30))
+        #expect(meetings[0].localDetail == "Bluebird sync")
+        #expect(meetings[0].machine == "TestMac")
     }
 
-    func testAcceptsTildesAndAnyDash() throws {
+    @Test func testAcceptsTildesAndAnyDash() throws {
         let text = """
         ## Meetings
         - **~8:00–8:50 AM — Bluebird sync**
@@ -44,39 +45,39 @@ final class BriefReaderTests: NotesTestBase {
         try write(briefPath, text)
         let result = try NotesTestSupport.briefReader().read(wholeDay, context: context)
         let meetings = result.evidence.sorted { $0.start < $1.start }
-        XCTAssertEqual(meetings.map(\.start), [
+        #expect(meetings.map(\.start) == [
             date(day, 8 * 60),
             date(day, 10 * 60),
             date(day, 14 * 60 + 30),
         ])
-        XCTAssertEqual(meetings.map(\.end), [
+        #expect(meetings.map(\.end) == [
             date(day, 8 * 60 + 50),
             date(day, 11 * 60),
             date(day, 16 * 60 + 30),
         ])
-        XCTAssertEqual(meetings.map(\.project), ["Bluebird", "Bluebird", "Harbor"])
+        #expect(meetings.map(\.project) == ["Bluebird", "Bluebird", "Harbor"])
     }
 
-    func testDatalessBriefIsSkippedWithWarning() throws {
+    @Test func testDatalessBriefIsSkippedWithWarning() throws {
         try write(briefPath, "## Meetings\n- 9:00–9:30 AM — Bluebird sync\n")
         let result = try TimelineReader(source: NotesTestSupport.briefSource, datalessCheck: { _ in true }).read(wholeDay, context: context)
-        XCTAssertTrue(result.evidence.isEmpty)
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertTrue(result.warnings.allSatisfy { !$0.contains("Bluebird") })
+        #expect(result.evidence.isEmpty)
+        #expect(!(result.warnings.isEmpty))
+        #expect(result.warnings.allSatisfy { !$0.contains("Bluebird") })
     }
 
-    func testIntervalFilterAndMachineIndependentIDs() throws {
+    @Test func testIntervalFilterAndMachineIndependentIDs() throws {
         try write(briefPath, "## Meetings\n- 9:00–9:30 AM — Bluebird sync\n")
         let reader = NotesTestSupport.briefReader()
         let inside = try reader.read(NotesTestSupport.interval(day, from: 9 * 60 + 10, to: 10 * 60), context: context)
-        XCTAssertEqual(inside.evidence.count, 1)
+        #expect(inside.evidence.count == 1)
         let before = try reader.read(NotesTestSupport.interval(day, from: 7 * 60, to: 9 * 60), context: context)
-        XCTAssertTrue(before.evidence.isEmpty)
+        #expect(before.evidence.isEmpty)
         let other = try reader.read(wholeDay, context: NotesTestSupport.context(home: home, machine: "OtherMac"))
-        XCTAssertEqual(inside.evidence.first?.id, other.evidence.first?.id)
+        #expect(inside.evidence.first?.id == other.evidence.first?.id)
     }
 
-    func testNotInstalledWhenVaultMissing() {
+    @Test func testNotInstalledWhenVaultMissing() {
         assertNotInstalled(NotesTestSupport.briefReader())
     }
 }

@@ -1,3 +1,15 @@
+---
+id: tasks/14-sources
+title: "Task 14: folder and note conventions become configuration, with setup by hand or by an AI assistant"
+doc-type: plan
+status: superseded
+component: HoursApp
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 14: folder and note conventions become configuration, with setup by hand or by an AI assistant
 
 The app still assumes one person's folder names, note layout and habits. Move those into a `sources` section of the setup

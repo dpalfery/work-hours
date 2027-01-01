@@ -1,3 +1,15 @@
+---
+id: tasks/4-files-reader
+title: "Task 4: document changes"
+doc-type: plan
+status: superseded
+component: FilesReader
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 4: document changes
 
 Folder: `Sources/FilesReader`, `Tests/FilesReaderTests`.

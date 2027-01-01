@@ -21,10 +21,19 @@ MAX_BODY = 8 * 1024 * 1024
 MAX_RECORDS = 2000
 DEFAULT_LIMIT = 2000
 MAX_LIMIT = 2000
+MAX_CONCURRENT_CONNECTIONS = 16
 
-TABLES = frozenset((
-    "evidence", "projects", "codes", "rules", "corrections", "confirmations", "settings",
-))
+TABLES = frozenset(
+    (
+        "evidence",
+        "projects",
+        "codes",
+        "rules",
+        "corrections",
+        "confirmations",
+        "settings",
+    )
+)
 RECORD_FIELDS = frozenset(("table", "id", "updatedAt", "machine", "deleted", "body"))
 EVIDENCE_FIELDS = frozenset(("id", "kind", "start", "end", "project", "machine", "app"))
 MAX_STRING_LENGTH = 500
@@ -49,10 +58,12 @@ def parse_time_ns(value):
     if not match:
         raise ValidationError("updatedAt must be ISO 8601 UTC with milliseconds")
     try:
-        year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+        year, month, day, hour, minute, second = (
+            int(match.group(i)) for i in range(1, 7)
+        )
         moment = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
     except ValueError:
-        raise ValidationError("updatedAt is not a valid time")
+        raise ValidationError("updatedAt is not a valid time") from None
     delta = moment - _EPOCH
     seconds = delta.days * 86400 + delta.seconds
     nanos = seconds * 1_000_000_000
@@ -70,7 +81,7 @@ def _check_text(value, name):
     try:
         value.encode("utf-8")
     except UnicodeEncodeError:
-        raise ValidationError(name + " is not valid text")
+        raise ValidationError(name + " is not valid text") from None
 
 
 def _check_evidence_body(body):
@@ -123,10 +134,11 @@ def validate_record(raw):
         if table == "evidence":
             _check_evidence_body(body)
         try:
-            body_json = json.dumps(body, separators=(",", ":"), ensure_ascii=True,
-                                   allow_nan=False)
-        except (TypeError, ValueError, RecursionError):
-            raise ValidationError("body is not valid JSON")
+            body_json = json.dumps(
+                body, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+            )
+        except TypeError, ValueError, RecursionError:
+            raise ValidationError("body is not valid JSON") from None
 
     return {
         "table": table,
@@ -145,18 +157,20 @@ class Store:
     def __init__(self, path):
         self.path = path
         self._lock = threading.Lock()
-        if path != ":memory:":
-            parent = os.path.dirname(os.path.abspath(path))
-            if parent and not os.path.isdir(parent):
-                os.makedirs(parent, exist_ok=True)
-            fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
-            os.close(fd)
-            os.chmod(path, 0o600)
-
         previous_umask = os.umask(0o077)
         try:
+            if path != ":memory:":
+                parent = os.path.dirname(os.path.abspath(path))
+                if parent and not os.path.isdir(parent):
+                    os.makedirs(parent, exist_ok=True)
+                fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+                os.close(fd)
+                os.chmod(path, 0o600)
             self._conn = sqlite3.connect(
-                path, check_same_thread=False, isolation_level=None, timeout=30.0,
+                path,
+                check_same_thread=False,
+                isolation_level=None,
+                timeout=30.0,
             )
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA busy_timeout=30000")
@@ -206,7 +220,8 @@ class Store:
             if store_row is None:
                 self._conn.execute(
                     "INSERT OR IGNORE INTO store_info(singleton, store_id) "
-                    "VALUES(1, ?)", (secrets.token_hex(16),)
+                    "VALUES(1, ?)",
+                    (secrets.token_hex(16),),
                 )
                 store_row = self._conn.execute(
                     "SELECT store_id FROM store_info WHERE singleton = 1"
@@ -214,7 +229,7 @@ class Store:
             if not store_row["store_id"]:
                 self._conn.execute(
                     "UPDATE store_info SET store_id = ? WHERE singleton = 1",
-                    (secrets.token_hex(16),)
+                    (secrets.token_hex(16),),
                 )
                 store_row = self._conn.execute(
                     "SELECT store_id FROM store_info WHERE singleton = 1"
@@ -246,7 +261,8 @@ class Store:
                 ignored = 0
                 for record in records:
                     existing = conn.execute(
-                        "SELECT updated_ns, machine FROM records WHERE tbl = ? AND id = ?",
+                        "SELECT updated_ns, machine FROM records "
+                        "WHERE tbl = ? AND id = ?",
                         (record["table"], record["id"]),
                     ).fetchone()
                     if existing is not None:
@@ -255,16 +271,18 @@ class Store:
                         if incoming_ns < existing_ns:
                             ignored += 1
                             continue
-                        if (incoming_ns == existing_ns
-                                and record["machine"] <= existing["machine"]):
+                        if (
+                            incoming_ns == existing_ns
+                            and record["machine"] <= existing["machine"]
+                        ):
                             ignored += 1
                             continue
                     seq += 1
                     conn.execute(
                         "INSERT INTO records"
-                        "(tbl, id, updated_at, updated_ns, machine, deleted, body, seq) "
-                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
-                        "ON CONFLICT(tbl, id) DO UPDATE SET "
+                        "(tbl, id, updated_at, updated_ns, machine, deleted, body, seq)"
+                        " VALUES(?, ?, ?, ?, ?, ?, ?, ?)"
+                        " ON CONFLICT(tbl, id) DO UPDATE SET "
                         "updated_at = excluded.updated_at, "
                         "updated_ns = excluded.updated_ns, "
                         "machine = excluded.machine, "
@@ -283,9 +301,7 @@ class Store:
                         ),
                     )
                     accepted += 1
-                conn.execute(
-                    "UPDATE meta SET value = ? WHERE key = 'last_seq'", (seq,)
-                )
+                conn.execute("UPDATE meta SET value = ? WHERE key = 'last_seq'", (seq,))
                 conn.execute("COMMIT")
             except Exception:
                 conn.execute("ROLLBACK")
@@ -308,14 +324,16 @@ class Store:
                 body = None
                 if not deleted and row["body"] is not None:
                     body = json.loads(row["body"])
-                records.append({
-                    "table": row["tbl"],
-                    "id": row["id"],
-                    "updatedAt": row["updated_at"],
-                    "machine": row["machine"],
-                    "deleted": deleted,
-                    "body": body,
-                })
+                records.append(
+                    {
+                        "table": row["tbl"],
+                        "id": row["id"],
+                        "updatedAt": row["updated_at"],
+                        "machine": row["machine"],
+                        "deleted": deleted,
+                        "body": body,
+                    }
+                )
             seq = rows[-1]["seq"] if rows else since
             return records, seq, more
 
@@ -334,15 +352,54 @@ class HoursHTTPServer(ThreadingHTTPServer):
         self.log_stream = sys.stderr if log_stream is None else log_stream
         self._log_lock = threading.Lock()
         self._store_closed = False
+        # Cap accepted connections, not just dispatched requests: a permit is
+        # held from accept until the connection thread ends, so slow-header
+        # connections cannot accumulate unbounded threads.
+        self._concurrency_semaphore = threading.BoundedSemaphore(
+            MAX_CONCURRENT_CONNECTIONS
+        )
         super().__init__(server_address, handler_class)
 
+    def process_request(self, request, client_address):
+        if not self._concurrency_semaphore.acquire(blocking=False):
+            self._reject_overloaded(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._concurrency_semaphore.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._concurrency_semaphore.release()
+
+    def _reject_overloaded(self, request):
+        self.log_event("-", "-", 503)
+        body = b'{"error":"too many concurrent requests"}'
+        response = (
+            b"HTTP/1.0 503 Service Unavailable\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n"
+            b"Cache-Control: no-store\r\n"
+            b"X-Content-Type-Options: nosniff\r\n"
+            b"Connection: close\r\n\r\n" + body
+        )
+        try:
+            request.sendall(response)
+        except OSError:
+            pass
+        self.shutdown_request(request)
+
     def log_event(self, method, path, status):
-        line = "%s %s %d\n" % (method, path, status)
+        line = f"{method} {path} {status}\n"
         with self._log_lock:
             try:
                 self.log_stream.write(line)
                 self.log_stream.flush()
-            except Exception:
+            except Exception:  # noqa: S110  # logging must never break a request
                 pass
 
     def server_close(self):
@@ -357,6 +414,7 @@ class HoursHandler(BaseHTTPRequestHandler):
     sys_version = ""
     protocol_version = "HTTP/1.0"
     timeout = 30
+    server: HoursHTTPServer
 
     def log_message(self, format, *args):
         pass
@@ -386,6 +444,9 @@ class HoursHandler(BaseHTTPRequestHandler):
         self._handle("OPTIONS")
 
     def _handle(self, method):
+        self._dispatch(method)
+
+    def _dispatch(self, method):
         try:
             parsed = urlsplit(self.path)
         except ValueError:
@@ -421,19 +482,22 @@ class HoursHandler(BaseHTTPRequestHandler):
         return hmac.compare_digest(self.server.token_bytes, candidate_bytes)
 
     def _respond(self, status, payload, path):
-        data = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-        # Log before the response reaches the client so a client that has read its response
+        data = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode(
+            "utf-8"
+        )
+        # Log before responding so a client that has read its response
         # always sees the request in the log stream.
         self.server.log_event(self.command, path, status)
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if self.command != "HEAD":
             try:
                 self.wfile.write(data)
-            except (BrokenPipeError, ConnectionResetError):
+            except BrokenPipeError, ConnectionResetError:
                 pass
 
     def _read_body(self, path):
@@ -474,11 +538,15 @@ class HoursHandler(BaseHTTPRequestHandler):
         try:
             text = raw.decode("utf-8")
             payload = json.loads(text, parse_constant=self._reject_constant)
-        except (UnicodeDecodeError, ValueError, RecursionError):
+        except UnicodeDecodeError, ValueError, RecursionError:
             self._respond(400, {"error": "invalid JSON"}, path)
             return
-        if not isinstance(payload, dict) or not isinstance(payload.get("records"), list):
-            self._respond(400, {"error": "expected an object with a records list"}, path)
+        if not isinstance(payload, dict) or not isinstance(
+            payload.get("records"), list
+        ):
+            self._respond(
+                400, {"error": "expected an object with a records list"}, path
+            )
             return
         raw_records = payload["records"]
         if len(raw_records) > MAX_RECORDS:
@@ -490,17 +558,21 @@ class HoursHandler(BaseHTTPRequestHandler):
                 try:
                     normalized.append(validate_record(raw_record))
                 except ValidationError as exc:
-                    raise ValidationError("record %d: %s" % (index, exc))
+                    raise ValidationError(f"record {index}: {exc}") from None
         except ValidationError as exc:
             self._respond(422, {"error": str(exc)}, path)
             return
         accepted, ignored, seq = self.server.store.push(normalized)
-        self._respond(200, {
-            "accepted": accepted,
-            "ignored": ignored,
-            "seq": seq,
-            "store": self.server.store.store_id,
-        }, path)
+        self._respond(
+            200,
+            {
+                "accepted": accepted,
+                "ignored": ignored,
+                "seq": seq,
+                "store": self.server.store.store_id,
+            },
+            path,
+        )
 
     def _handle_pull(self, parsed, path):
         query = parse_qs(parsed.query, keep_blank_values=True)
@@ -527,8 +599,9 @@ class HoursHandler(BaseHTTPRequestHandler):
                 self._respond(400, {"error": "invalid since"}, path)
                 return
             trimmed = since_raw.lstrip("0") or "0"
-            if len(trimmed) > 19 or (len(trimmed) == 19
-                                     and int(trimmed) > 9223372036854775807):
+            if len(trimmed) > 19 or (
+                len(trimmed) == 19 and int(trimmed) > 9223372036854775807
+            ):
                 self._respond(400, {"error": "invalid since"}, path)
                 return
             since = int(trimmed)
@@ -551,12 +624,16 @@ class HoursHandler(BaseHTTPRequestHandler):
                     limit = MAX_LIMIT
 
         records, seq, more = self.server.store.pull(since, limit)
-        self._respond(200, {
-            "records": records,
-            "seq": seq,
-            "more": more,
-            "store": self.server.store.store_id,
-        }, path)
+        self._respond(
+            200,
+            {
+                "records": records,
+                "seq": seq,
+                "more": more,
+                "store": self.server.store.store_id,
+            },
+            path,
+        )
 
 
 def is_loopback_host(host):
@@ -578,8 +655,21 @@ def resolve_token(env=None, token_file=None):
     """Returns the bearer token from the token file or HOURS_TOKEN."""
     env = os.environ if env is None else env
     if token_file:
-        with open(token_file, "r", encoding="utf-8") as handle:
-            token = handle.read().strip()
+        # Check and read the same descriptor so a replaced path cannot pass
+        # the permission check with a different file.
+        fd = os.open(token_file, os.O_RDONLY)
+        try:
+            if os.fstat(fd).st_mode & 0o077:
+                raise ValueError(
+                    "token file is readable by group or others; chmod 600 it first"
+                )
+            handle = os.fdopen(fd, encoding="utf-8")
+            fd = -1
+            with handle:
+                token = handle.read().strip()
+        finally:
+            if fd >= 0:
+                os.close(fd)
     else:
         token = (env.get("HOURS_TOKEN") or "").strip()
     if not token:
@@ -596,8 +686,10 @@ def make_server(host, port, db_path, token, allow_remote=False, log_stream=None)
     store = Store(db_path)
     server_class = HoursHTTPServer
     if ":" in host:
+
         class HoursHTTPServerV6(HoursHTTPServer):
             address_family = socket.AF_INET6
+
         server_class = HoursHTTPServerV6
     try:
         return server_class((host, port), HoursHandler, store, token, log_stream)
@@ -609,13 +701,18 @@ def make_server(host, port, db_path, token, allow_remote=False, log_stream=None)
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Work Hours sync service")
     parser.add_argument("--db", required=True, help="path to the SQLite database file")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="address to listen on (default 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8787,
-                        help="port to listen on (default 8787)")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8787, help="port to listen on (default 8787)"
+    )
     parser.add_argument("--token-file", help="file holding the bearer token")
-    parser.add_argument("--allow-remote", action="store_true",
-                        help="allow binding a non-loopback address")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="allow binding a non-loopback address",
+    )
     return parser.parse_args(argv)
 
 
@@ -627,13 +724,14 @@ def main(argv=None):
     try:
         token = resolve_token(os.environ, args.token_file)
     except (OSError, ValueError) as exc:
-        sys.stderr.write("error: %s\n" % exc)
+        sys.stderr.write(f"error: {exc}\n")
         return 2
     try:
-        server = make_server(args.host, args.port, args.db, token,
-                             allow_remote=args.allow_remote)
+        server = make_server(
+            args.host, args.port, args.db, token, allow_remote=args.allow_remote
+        )
     except (OSError, ValueError, sqlite3.Error) as exc:
-        sys.stderr.write("error: %s\n" % exc)
+        sys.stderr.write(f"error: {exc}\n")
         return 2
 
     def stop(signum, frame):
@@ -641,7 +739,7 @@ def main(argv=None):
 
     try:
         signal.signal(signal.SIGTERM, stop)
-    except (ValueError, OSError):
+    except ValueError, OSError:
         pass
     try:
         server.serve_forever()

@@ -1,0 +1,70 @@
+# Kyber-Weave host configuration. Every ontology default is overridable here.
+# Reference: docs/documentation-ontology.md
+ontology:
+  docs-root: 'docs'
+
+  # Product defaults exclude five DevOps paths from the repository the ontology
+  # was first built for. An empty list clears them.
+  excluded-files: []
+
+  # Technologies this repository declares a coding standard for. Adding one and
+  # re-running 'docs init' creates docs/standards/<technology>/, publishes its
+  # registry property, and legalizes that value in the standard's 'technology' key.
+  technologies:
+    - swift
+    - python
+    - shell
+
+
+mcp:
+  # The MCP servers this repository's agent instructions rely on. `docs init` wires these
+  # into the harnesses it detects; the declaration is host-owned from the moment it exists
+  # and docs init never edits it again.
+  required-servers:
+    kw-docs:
+      command: [kyber-weave-mcp, --repo-root, .]
+      provenance: first-party
+      level: required
+    codegraph:
+      command: [codegraph, serve, --mcp]
+      provenance: third-party
+      level: recommended
+      install: codegraph init .   # printed verbatim when the binary is absent
+
+review:
+  council:
+    enabled: false
+  gates:
+    - id: swift-build
+      run: ['swift', 'build']
+    - id: swift-test
+      run: ['swift', 'test']
+      full-suite: true
+    - id: python-test
+      run: ['uv', 'run', 'python', '-m', 'unittest', 'discover', '-s', 'server', '-p', 'test_*.py']
+      full-suite: true
+    - id: shell-syntax
+      run: ['zsh', '-c', 'for script in packaging/*.sh; do zsh -n "$script" || exit 1; done']
+  task-gates:
+    swift-dev:
+      - id: swift-build
+        include: ['**/*.swift']
+        run: ['swift', 'build']
+      - id: swift-test
+        include: ['**/*.swift']
+        run: ['swift', 'test']
+    python-dev:
+      - id: python-test
+        include: ['**/*.py']
+        run: ['uv', 'run', 'python', '-m', 'unittest', 'discover', '-s', 'server', '-p', 'test_*.py']
+    shell-dev:
+      - id: shell-syntax
+        include: ['**/*.sh']
+        run: ['zsh', '-n', '{changed}']
+
+# Additions to the configuration registry rendered into AGENTS.md. Everything
+# 'docs init' creates is already published; name only what is yours.
+config-reg:
+  review-guidance: REVIEW.md
+
+onboarding: done

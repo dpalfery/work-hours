@@ -1,3 +1,15 @@
+---
+id: tasks/2-session-readers
+title: "Task 2: AI session readers"
+doc-type: plan
+status: superseded
+component: SessionReaders
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 2: AI session readers
 
 Folder: `Sources/SessionReaders`, `Tests/SessionReadersTests`. The formats were checked against real files.

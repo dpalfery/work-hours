@@ -1,3 +1,14 @@
+---
+id: sync-api
+title: Sync service
+doc-type: reference
+status: draft
+owner: 'dave'
+last-reviewed: 2026-12-31
+decided-by:
+  - adr/2026-12-31-local-first-two-mac-sync
+---
+
 # Sync service
 
 Small HTTP service with a SQLite file, reached over Tailscale only. Both Macs keep a full local copy; the service relays changes.

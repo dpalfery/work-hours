@@ -1,3 +1,15 @@
+---
+id: tasks/11-packaging
+title: "Task 11: build, sign, install"
+doc-type: plan
+status: superseded
+component: Packaging
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 11: build, sign, install
 
 Folder: `packaging/`, plus the "Install" part of `README.md`.

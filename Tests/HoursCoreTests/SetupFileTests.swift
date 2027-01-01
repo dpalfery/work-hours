@@ -1,8 +1,8 @@
 import Foundation
-import XCTest
+import Testing
 @testable import HoursCore
 
-final class SetupFileTests: XCTestCase {
+final class SetupFileTests {
     private let sampleRule = Rule(
         id: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!,
         name: "Lark weekdays",
@@ -20,61 +20,74 @@ final class SetupFileTests: XCTestCase {
                   rules: [sampleRule])
     }
 
-    func testRoundTripIsPrettySortedAndKeepsSlashes() throws {
+    @Test func testRoundTripIsPrettySortedAndKeepsSlashes() throws {
         let data = try sample.encode()
-        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
-        XCTAssertTrue(text.contains("\n"))
-        XCTAssertTrue(text.contains("one/two"))
-        XCTAssertFalse(text.contains("one\\/two"))
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(text.contains("\n"))
+        #expect(text.contains("one/two"))
+        #expect(!(text.contains("one\\/two")))
         let keys = ["\"codes\"", "\"me\"", "\"projects\"", "\"rules\"", "\"version\""]
         let positions = try keys.map { key in
-            try XCTUnwrap(text.range(of: "\n  " + key + " :"), "missing \(key)").lowerBound
+            try #require(text.range(of: "\n  " + key + " :"), "missing \(key)").lowerBound
         }
-        XCTAssertEqual(positions, positions.sorted())
-        XCTAssertEqual(try SetupFile.decode(data), sample)
-        XCTAssertEqual(try SetupFile.encode(sample), data)
+        #expect(positions == positions.sorted())
+        #expect(try SetupFile.decode(data) == sample)
+        #expect(try SetupFile.encode(sample) == data)
     }
 
-    func testPartialFileLeavesMissingListsNil() throws {
+    @Test func testPartialFileLeavesMissingListsNil() throws {
         let data = Data(#"{"version":1,"me":["rivera"]}"#.utf8)
         let file = try SetupFile.decode(data)
-        XCTAssertEqual(file.version, 1)
-        XCTAssertEqual(file.me, ["rivera"])
-        XCTAssertNil(file.projects)
-        XCTAssertNil(file.codes)
-        XCTAssertNil(file.rules)
+        #expect(file.version == 1)
+        #expect(file.me == ["rivera"])
+        #expect(file.projects == nil)
+        #expect(file.codes == nil)
+        #expect(file.rules == nil)
     }
 
-    func testUnknownKeysAreIgnored() throws {
+    @Test func testUnknownKeysAreIgnored() throws {
         let data = Data("""
         {"version":1,"me":["rivera"],"sources":{"folders":["x"]},"futureField":true,
          "projects":[{"name":"LARK","patterns":["lark"],"laterField":3}]}
         """.utf8)
         let file = try SetupFile.decode(data)
-        XCTAssertEqual(file.me, ["rivera"])
-        XCTAssertEqual(file.projects, [ProjectDefinition(name: "LARK", patterns: ["lark"])])
+        #expect(file.me == ["rivera"])
+        #expect(file.projects == [ProjectDefinition(name: "LARK", patterns: ["lark"])])
     }
 
-    func testNewerVersionAndBadVersionAreRefused() throws {
+    @Test func testNewerVersionAndBadVersionAreRefused() throws {
         let newer = Data(#"{"version":2,"me":["rivera"]}"#.utf8)
-        XCTAssertThrowsError(try SetupFile.decode(newer)) { error in
-            XCTAssertEqual(error as? SetupFileError, .unsupportedVersion(2))
+                let thrownError = #expect(throws: (any Error).self) { try SetupFile.decode(newer) }
+        if let error = thrownError {
+            #expect(error as? SetupFileError == .unsupportedVersion(2))
+        
+        } else {
+            Issue.record("expected an error to be thrown")
         }
         let older = Data(#"{"version":0}"#.utf8)
-        XCTAssertThrowsError(try SetupFile.decode(older)) { error in
-            XCTAssertEqual(error as? SetupFileError, .unsupportedVersion(0))
+                let thrownError2 = #expect(throws: (any Error).self) { try SetupFile.decode(older) }
+        if let error = thrownError2 {
+            #expect(error as? SetupFileError == .unsupportedVersion(0))
+        
+        } else {
+            Issue.record("expected an error to be thrown")
         }
     }
 
-    func testInvalidJSONIsRefused() {
-        XCTAssertThrowsError(try SetupFile.decode(Data("not json".utf8))) { error in
+    @Test func testInvalidJSONIsRefused() {
+                let thrownError = #expect(throws: (any Error).self) { try SetupFile.decode(Data("not json".utf8)) }
+        if let error = thrownError {
             guard case .invalid = error as? SetupFileError else {
-                return XCTFail("expected invalid setup file error")
+                Issue.record("expected invalid setup file error")
+                return
             }
+        
+        } else {
+            Issue.record("expected an error to be thrown")
         }
     }
 
-    func testReaderContextMeAndOneDriveFolders() throws {
+    @Test func testReaderContextMeAndOneDriveFolders() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("HoursCoreTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -87,14 +100,13 @@ final class SetupFileTests: XCTestCase {
         let context = ReaderContext(home: root, machine: "TestMac",
                                     matcher: ProjectMatcher([ProjectDefinition(name: "P", patterns: ["p"])]),
                                     me: ["Rivera", "sam@example.com"])
-        XCTAssertEqual(Set(context.oneDrives.map(\.lastPathComponent)),
-                       ["OneDrive-Contoso", "OneDrive - Other", "OneDrivePersonal"])
-        XCTAssertTrue(context.isMe("Alice RIVERA"))
-        XCTAssertTrue(context.isMe("SAM@example.com"))
-        XCTAssertFalse(context.isMe("Bob"))
+        #expect(Set(context.oneDrives.map(\.lastPathComponent)) == ["OneDrive-Contoso", "OneDrive - Other", "OneDrivePersonal"])
+        #expect(context.isMe("Alice RIVERA"))
+        #expect(context.isMe("SAM@example.com"))
+        #expect(!(context.isMe("Bob")))
 
         let empty = ReaderContext(home: root, machine: "TestMac", matcher: ProjectMatcher())
-        XCTAssertFalse(empty.isMe("Alice Rivera"))
-        XCTAssertFalse(empty.isMe("sam@example.com"))
+        #expect(!(empty.isMe("Alice Rivera")))
+        #expect(!(empty.isMe("sam@example.com")))
     }
 }

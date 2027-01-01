@@ -1,3 +1,15 @@
+---
+id: tasks/6-engine
+title: "Task 6: hours engine and rules"
+doc-type: plan
+status: superseded
+component: HoursEngine
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
+> **Deprecated.** Superseded by the archived plan [`1-initial-scaffold`](../archive/plans/1-initial-scaffold.md). Do not use as current guidance.
+
 # Task 6: hours engine and rules
 
 Folder: `Sources/HoursEngine`, `Tests/HoursEngineTests`.

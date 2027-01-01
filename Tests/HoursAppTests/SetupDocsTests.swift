@@ -2,7 +2,7 @@ import CoreFoundation
 import Foundation
 import HoursApp
 import HoursCore
-import XCTest
+import Testing
 
 private struct MiniSchemaValidator {
     let root: [String: Any]
@@ -103,7 +103,7 @@ private struct MiniSchemaValidator {
     }
 }
 
-final class SetupDocsTests: XCTestCase {
+final class SetupDocsTests {
     private var root: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -118,14 +118,14 @@ final class SetupDocsTests: XCTestCase {
 
     private func validator() throws -> MiniSchemaValidator {
         let schema = try loadJSON("docs/setup-file.schema.json")
-        return MiniSchemaValidator(root: try XCTUnwrap(schema as? [String: Any]))
+        return MiniSchemaValidator(root: try #require(schema as? [String: Any]))
     }
 
     private func data(_ object: Any) throws -> Data {
         try JSONSerialization.data(withJSONObject: object)
     }
 
-    func testSchemaAndDecoderAcceptAndRefuseTheSameExamples() throws {
+    @Test func testSchemaAndDecoderAcceptAndRefuseTheSameExamples() throws {
         let validator = try validator()
         let validFull: [String: Any] = [
             "version": 1,
@@ -194,11 +194,11 @@ final class SetupDocsTests: XCTestCase {
             let json = try data(example)
             let schemaAccepts = validator.accepts(example)
             let decoderAccepts = (try? SetupFile.decode(json)).map { SetupValidation.problems(in: $0).isEmpty } ?? false
-            XCTAssertEqual(schemaAccepts, decoderAccepts, "example \(index): \(example)")
+            #expect(schemaAccepts == decoderAccepts, "example \(index): \(example)")
         }
     }
 
-    func testEveryJSONExampleInTheSetupDocumentsDecodesWithNoProblems() throws {
+    @Test func testEveryJSONExampleInTheSetupDocumentsDecodesWithNoProblems() throws {
         let validator = try validator()
         let documents = [
             "docs/setup.md",
@@ -213,12 +213,12 @@ final class SetupDocsTests: XCTestCase {
                 let data = Data(block.utf8)
                 let setup = try SetupFile.decode(data)
                 let problems = SetupValidation.problems(in: setup)
-                XCTAssertTrue(problems.isEmpty, "\(path): \(problems)")
+                #expect(problems.isEmpty, "\(path): \(problems)")
                 let object = try JSONSerialization.jsonObject(with: data)
-                XCTAssertTrue(validator.accepts(object), "\(path): schema refused an example")
+                #expect(validator.accepts(object), "\(path): schema refused an example")
             }
         }
-        XCTAssertGreaterThanOrEqual(count, 3)
+        #expect(count >= 3)
     }
 
     private static func jsonBlocks(in text: String) -> [String] {
@@ -242,43 +242,43 @@ final class SetupDocsTests: XCTestCase {
         return blocks
     }
 
-    func testSetupDocumentsListKeysDefaultsAndLinks() throws {
+    @Test func testSetupDocumentsListKeysDefaultsAndLinks() throws {
         let setup = try String(contentsOf: root.appending(path: "docs/setup.md"), encoding: .utf8)
         for key in ["version", "me", "projects", "codes", "rules", "sources", "off", "codeFolders",
                     "workday", "transcripts", "timelines", "documents", "dateField", "titleField",
                     "idField", "heading", "counts", "projectFields", "meetingWords", "noteWords",
                     "skipWords", "types", "skipFolders", "sharedFolders"] {
-            XCTAssertTrue(setup.contains("`\(key)`"), "missing key \(key)")
+            #expect(setup.contains("`\(key)`"), "missing key \(key)")
         }
         let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)
         for link in ["docs/setup.md", "docs/setup-file.schema.json", "docs/setup-with-ai.md",
                      "docs/skills/work-hours-setup/SKILL.md"] {
-            XCTAssertTrue(readme.contains(link), "README missing \(link)")
+            #expect(readme.contains(link), "README missing \(link)")
         }
     }
 
-    func testSkillFrontMatterAndRequiredSteps() throws {
+    @Test func testSkillFrontMatterAndRequiredSteps() throws {
         let path = "docs/skills/work-hours-setup/SKILL.md"
         let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
         let lines = text.components(separatedBy: "\n")
-        XCTAssertEqual(lines.first, "---")
+        #expect(lines.first == "---")
         guard let close = lines.dropFirst().firstIndex(of: "---") else {
-            return XCTFail("skill front matter is not closed")
+            Issue.record("skill front matter is not closed"); return
         }
         let front = lines[1..<close].joined(separator: "\n")
-        XCTAssertTrue(front.contains("name: work-hours-setup"))
-        XCTAssertTrue(front.contains("description: "))
+        #expect(front.contains("name: work-hours-setup"))
+        #expect(front.contains("description: "))
         let lower = text.lowercased()
         for phrase in ["provider", "before opening any note", "folder and file **names**",
                        "hoursctl setup scan", "hoursctl setup check", "hoursctl setup try",
                        "chmod 600", "outside any git repository",
                        "explain the result", "import", "never edit the app's database",
                        "never grant", "never upload", "never", "client names"] {
-            XCTAssertTrue(lower.contains(phrase.lowercased()), "skill missing: \(phrase)")
+            #expect(lower.contains(phrase.lowercased()), "skill missing: \(phrase)")
         }
         for topic in ["clients or projects", "words", "time codes", "rules", "private", "notes and calls",
                       "working hours"] {
-            XCTAssertTrue(lower.contains(topic), "skill missing topic: \(topic)")
+            #expect(lower.contains(topic), "skill missing topic: \(topic)")
         }
     }
 }

@@ -37,7 +37,11 @@ let package = Package(
         .executableTarget(name: "WorkHoursApp", dependencies: [core] + modules.map { .init(stringLiteral: $0) }),
         .executableTarget(name: "hoursctl", dependencies: [core] + modules.map { .init(stringLiteral: $0) }),
     ] + modules.flatMap { name -> [Target] in
-        [.target(name: name, dependencies: dependencies(name)),
-         .testTarget(name: name + "Tests", dependencies: [core, .init(stringLiteral: name)])]
-    }
+        let testDependencies: [Target.Dependency] =
+            name == "HoursApp" ? [core, .init(stringLiteral: name), "hoursctl"]
+                               : [core, .init(stringLiteral: name)]
+        return [.target(name: name, dependencies: dependencies(name)),
+                .testTarget(name: name + "Tests", dependencies: testDependencies)]
+    },
+    swiftLanguageModes: [.v6]
 )

@@ -1,3 +1,12 @@
+---
+id: features/readme
+title: Features
+doc-type: index
+status: draft
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # Features
 
 What we are building and where each part stands. Each page says what the feature is for, what was decided and what is still open.

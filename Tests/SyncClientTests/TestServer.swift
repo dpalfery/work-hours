@@ -49,9 +49,14 @@ final class RunningServer {
             .deletingLastPathComponent().deletingLastPathComponent()
         let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [serverPath, "--db", dbPath, "--host", "127.0.0.1",
-                             "--port", String(port), "--token-file", tokenPath]
+        // Run the server under the uv-managed Python (3.15.3+, pinned in
+        // .python-version), not the macOS
+        // Command Line Tools Python 3.9.6, which is end of life.
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.currentDirectoryURL = testsDir
+        process.arguments = ["uv", "run", "python", serverPath, "--db", dbPath,
+                             "--host", "127.0.0.1", "--port", String(port),
+                             "--token-file", tokenPath]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
@@ -60,7 +65,8 @@ final class RunningServer {
 
     func waitUntilReady() async throws {
         let request = URLRequest(url: url.appendingPathComponent("v1/health"), timeoutInterval: 1)
-        for _ in 0..<250 {
+        // 15 seconds: the first `uv run` on a cold checkout may build the venv.
+        for _ in 0..<750 {
             if !process.isRunning, process.terminationStatus != 0 {
                 throw NSError(domain: "test", code: Int(process.terminationStatus),
                               userInfo: [NSLocalizedDescriptionKey: "server exited early"])

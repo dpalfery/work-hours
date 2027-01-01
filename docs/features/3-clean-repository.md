@@ -1,3 +1,13 @@
+---
+id: features/3-clean-repository
+title: 3. Clean repository and first install
+doc-type: requirements
+status: draft
+component: WorkHoursApp
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # 3. Clean repository and first install
 
 **Status:** In progress. Steps 1 to 3 are done.

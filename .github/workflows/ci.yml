@@ -1,4 +1,7 @@
-# CI — Swift build and tests on macOS, sync server tests on Linux.
+# CI — Swift build and tests on macOS, sync server tests on Linux,
+# plus free open-source security scans (gitleaks, Semgrep, Bandit).
+# No CodeQL: no license for it in this private repo. The scans below
+# are the pre-public gate; re-check them before flipping visibility.
 
 name: CI
 
@@ -27,12 +30,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Tests/SyncClientTests/TestServer.swift spawns the sync server
+      # via `uv run python`, so uv must be present on the runner.
+      - name: Install uv
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
 
       - name: Build
         run: swift build
 
       - name: Test
         run: swift test
+
+      - name: Shell syntax
+        run: |
+          for script in packaging/*.sh; do
+            zsh -n "$script"
+          done
 
   server:
     name: Server tests
@@ -43,9 +59,85 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
+
+      - name: Sync environment (Python 3.15.3)
+        run: uv sync --locked --python 3.15.3
+
+      - name: Lint and typecheck
+        run: |
+          uv run ruff check server/
+          uv run ruff format --check server/
+          uv run pyright
 
       - name: Test
-        run: cd server && python3 -m unittest test_hours_server
+        run: uv run python -m unittest discover -s server -p 'test_*.py'
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # full history: secrets must not hide in old commits
+          persist-credentials: false
+
+      - name: Scan history and tree
+        uses: gitleaks/gitleaks-action@bcfb9cce635345aac9996cedc19b2de8e01b894f # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  semgrep:
+    name: Code scan (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
+
+      # Python + Swift registry rules. The one deliberate Swift
+      # suppression lives in Sources/SyncClient/TokenStore.swift.
+      - name: Scan
+        run: uvx --from 'semgrep==1.189.0' semgrep --metrics=off --error --config p/python --config p/swift server/ Sources/ Tests/
+
+  bandit:
+    name: Python scan (Bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
+
+      # Production server only, medium severity and up. The test file
+      # deliberately contains fake tokens and 0.0.0.0 inputs to prove
+      # loopback refusal, and hours_server.py:362 swallows a logging
+      # flush error on purpose (low severity only).
+      - name: Scan
+        run: uvx --from 'bandit==1.9.4' bandit server/hours_server.py -ll -q
 
   ci-summary:
     name: CI Summary
@@ -53,6 +145,9 @@ jobs:
     needs:
       - swift
       - server
+      - secrets
+      - semgrep
+      - bandit
     if: always()
     steps:
       - name: Evaluate gate results
@@ -64,12 +159,18 @@ jobs:
           echo "|-----|--------|" >> results.md
           echo "| Swift build and test | ${{ needs.swift.result }} |" >> results.md
           echo "| Server tests | ${{ needs.server.result }} |" >> results.md
+          echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |" >> results.md
+          echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |" >> results.md
+          echo "| Python scan (Bandit) | ${{ needs.bandit.result }} |" >> results.md
           echo "" >> results.md
 
           FAILED=false
           for result in \
             "${{ needs.swift.result }}" \
-            "${{ needs.server.result }}"; do
+            "${{ needs.server.result }}" \
+            "${{ needs.secrets.result }}" \
+            "${{ needs.semgrep.result }}" \
+            "${{ needs.bandit.result }}"; do
             if [ "$result" != "success" ]; then
               FAILED=true
               break

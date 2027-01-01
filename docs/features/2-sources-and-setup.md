@@ -1,3 +1,13 @@
+---
+id: features/2-sources-and-setup
+title: 2. Sources and setup
+doc-type: requirements
+status: draft
+component: HoursApp
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # 2. Sources and setup
 
 **Status:** Done, not installed yet. **Brief:** [task 14](../tasks/14-sources.md)

@@ -1,10 +1,12 @@
 import SQLite3
-import XCTest
+import Foundation
+import Testing
 import HoursCore
 @testable import MacUsageReader
 
+@Suite(.serialized)
 final class BrowserReaderTests: MacUsageTestCase {
-    func testReadsEveryChromiumProfileAndSafariWithMatchingRules() throws {
+    @Test func testReadsEveryChromiumProfileAndSafariWithMatchingRules() throws {
         let fixture = try makeFixture()
         // Chrome Default: one URL match, one title match, two repeats within a minute, one malformed title.
         try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
@@ -40,38 +42,38 @@ final class BrowserReaderTests: MacUsageTestCase {
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(12)),
                                               context: testContext(home: fixture.home))
 
-        XCTAssertEqual(result.warnings, [])
-        XCTAssertTrue(result.evidence.allSatisfy { $0.kind == .webVisit })
-        XCTAssertTrue(result.evidence.allSatisfy { $0.project != nil })
-        XCTAssertTrue(result.evidence.allSatisfy { $0.machine == "test-mac" })
+        #expect(result.warnings == [])
+        #expect(result.evidence.allSatisfy { $0.kind == .webVisit })
+        #expect(result.evidence.allSatisfy { $0.project != nil })
+        #expect(result.evidence.allSatisfy { $0.machine == "test-mac" })
 
         let alphaURLs = Set(result.evidence.compactMap(\.localDetail))
-        XCTAssertTrue(alphaURLs.contains("Notes"))
-        XCTAssertTrue(alphaURLs.contains("Profile one"))
-        XCTAssertTrue(alphaURLs.contains("Edge page"))
-        XCTAssertTrue(alphaURLs.contains("Brave page"))
-        XCTAssertTrue(alphaURLs.contains("Arc page"))
-        XCTAssertTrue(alphaURLs.contains("Safari page"))
+        #expect(alphaURLs.contains("Notes"))
+        #expect(alphaURLs.contains("Profile one"))
+        #expect(alphaURLs.contains("Edge page"))
+        #expect(alphaURLs.contains("Brave page"))
+        #expect(alphaURLs.contains("Arc page"))
+        #expect(alphaURLs.contains("Safari page"))
         // Query and fragment must not be searched for project patterns.
-        XCTAssertFalse(alphaURLs.contains("Misc"))
+        #expect(!(alphaURLs.contains("Misc")))
 
         let beta = result.evidence.filter { $0.project == "Beta" }
-        XCTAssertEqual(beta.count, 2)
-        XCTAssertEqual(beta[0].localDetail, "beta-project status")
-        XCTAssertEqual(beta[1].localDetail, "beta-project status later")
-        XCTAssertTrue(result.evidence.contains { $0.localDetail == "beta-project status" })
-        XCTAssertEqual(beta.map(\.id).count, Set(beta.map(\.id)).count)
+        #expect(beta.count == 2)
+        #expect(beta[0].localDetail == "beta-project status")
+        #expect(beta[1].localDetail == "beta-project status later")
+        #expect(result.evidence.contains { $0.localDetail == "beta-project status" })
+        #expect(beta.map(\.id).count == Set(beta.map(\.id)).count)
 
         // The long title is truncated to 80 characters.
-        let long = try XCTUnwrap(result.evidence.first { $0.project == "Gamma" })
-        XCTAssertEqual(long.localDetail?.count, 80)
-        XCTAssertEqual(long.localDetail, String(String(repeating: "Long title ", count: 12).prefix(80)))
+        let long = try #require(result.evidence.first { $0.project == "Gamma" })
+        #expect(long.localDetail?.count == 80)
+        #expect(long.localDetail == String(String(repeating: "Long title ", count: 12).prefix(80)))
 
         // Total includes unmatched visits; matched count counts returned evidence.
-        XCTAssertTrue(result.note.contains("\(result.evidence.count) of 13 visits matched a project"), result.note)
+        #expect(result.note.contains("\(result.evidence.count) of 13 visits matched a project"))
     }
 
-    func testCollapsesSameURLWithinAMinuteAcrossBrowsers() throws {
+    @Test func testCollapsesSameURLWithinAMinuteAcrossBrowsers() throws {
         let fixture = try makeFixture()
         try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/shared", "Chrome visit", at(9)),
@@ -83,11 +85,11 @@ final class BrowserReaderTests: MacUsageTestCase {
         ])
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertEqual(result.evidence.count, 2)
-        XCTAssertEqual(result.evidence.map(\.localDetail), ["Chrome visit", "Safari later"])
+        #expect(result.evidence.count == 2)
+        #expect(result.evidence.map(\.localDetail) == ["Chrome visit", "Safari later"])
     }
 
-    func testIntervalEdgesAreHalfOpen() throws {
+    @Test func testIntervalEdgesAreHalfOpen() throws {
         let fixture = try makeFixture()
         try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/start", "At start", at(9)),
@@ -96,10 +98,10 @@ final class BrowserReaderTests: MacUsageTestCase {
         ])
         let result = try BrowserReader().read(DateInterval(start: at(9), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertEqual(Set(result.evidence.compactMap(\.localDetail)), ["At start", "Inside"])
+        #expect(Set(result.evidence.compactMap(\.localDetail)) == ["At start", "Inside"])
     }
 
-    func testOneUnreadableBrowserDoesNotLoseTheOthers() throws {
+    @Test func testOneUnreadableBrowserDoesNotLoseTheOthers() throws {
         let fixture = try makeFixture()
         try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/good", "Good page", at(9)),
@@ -115,12 +117,12 @@ final class BrowserReaderTests: MacUsageTestCase {
 
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertEqual(Set(result.evidence.compactMap(\.localDetail)), ["Good page", "Safari page"])
-        XCTAssertFalse(result.warnings.isEmpty)
-        XCTAssertFalse(result.warnings.contains { $0.contains("Good page") || $0.contains("alpha.example") })
+        #expect(Set(result.evidence.compactMap(\.localDetail)) == ["Good page", "Safari page"])
+        #expect(!(result.warnings.isEmpty))
+        #expect(!(result.warnings.contains { $0.contains("Good page") || $0.contains("alpha.example") }))
     }
 
-    func testMissingTablesInOneBrowserIsAWarningAndTheRestSurvive() throws {
+    @Test func testMissingTablesInOneBrowserIsAWarningAndTheRestSurvive() throws {
         let fixture = try makeFixture()
         try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/good", "Good page", at(9)),
@@ -135,35 +137,40 @@ final class BrowserReaderTests: MacUsageTestCase {
         }
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertEqual(result.evidence.map(\.localDetail), ["Good page"])
-        XCTAssertEqual(result.warnings.count, 1)
+        #expect(result.evidence.map(\.localDetail) == ["Good page"])
+        #expect(result.warnings.count == 1)
     }
 
-    func testRefusedHistoryThrowsNeedsFullDiskAccess() throws {
+    @Test func testRefusedHistoryThrowsNeedsFullDiskAccess() throws {
         let fixture = try makeFixture()
         let history = try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/good", "Good page", at(9)),
         ])
         try fixture.setPermissions(0o000, at: history)
         defer { try? fixture.setPermissions(0o644, at: history) }
-        XCTAssertThrowsError(try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
-                                                       context: testContext(home: fixture.home))) { error in
+                let thrownError = #expect(throws: (any Error).self) { try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
+                                                       context: testContext(home: fixture.home)) }
+        if let error = thrownError {
             guard case ReaderError.needsFullDiskAccess = error else {
-                return XCTFail("expected needsFullDiskAccess, got \(error)")
+                Issue.record("expected needsFullDiskAccess, got \(error)")
+                return
             }
+        
+        } else {
+            Issue.record("expected an error to be thrown")
         }
     }
 
-    func testMissingBrowsersAreSkipped() throws {
+    @Test func testMissingBrowsersAreSkipped() throws {
         let fixture = try makeFixture()
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertTrue(result.evidence.isEmpty)
-        XCTAssertTrue(result.warnings.isEmpty)
-        XCTAssertEqual(result.note, "0 of 0 visits matched a project")
+        #expect(result.evidence.isEmpty)
+        #expect(result.warnings.isEmpty)
+        #expect(result.note == "0 of 0 visits matched a project")
     }
 
-    func testOneRefusedBrowserWarnsWhileAnotherIsStillRead() throws {
+    @Test func testOneRefusedBrowserWarnsWhileAnotherIsStillRead() throws {
         let fixture = try makeFixture()
         let history = try fixture.writeChromiumHistory(relativeFolder: "Google/Chrome/Default", visits: [
             ("https://alpha.example/chrome", "Chrome page", at(9)),
@@ -175,9 +182,9 @@ final class BrowserReaderTests: MacUsageTestCase {
         defer { try? fixture.setPermissions(0o644, at: history) }
         let result = try BrowserReader().read(DateInterval(start: at(8), end: at(10)),
                                               context: testContext(home: fixture.home))
-        XCTAssertEqual(result.evidence.map(\.localDetail), ["Safari page"])
-        XCTAssertTrue(result.warnings.contains { $0.contains("Chrome") && $0.localizedCaseInsensitiveContains("Full Disk Access") })
-        XCTAssertFalse(result.warnings.contains { $0.contains("Safari page") || $0.contains("alpha.example") })
+        #expect(result.evidence.map(\.localDetail) == ["Safari page"])
+        #expect(result.warnings.contains { $0.contains("Chrome") && $0.localizedCaseInsensitiveContains("Full Disk Access") })
+        #expect(!(result.warnings.contains { $0.contains("Safari page") || $0.contains("alpha.example") }))
     }
 }
 

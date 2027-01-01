@@ -1,3 +1,14 @@
+---
+id: setup-with-ai
+title: Let an AI assistant write your setup file
+doc-type: onboarding
+status: draft
+component: HoursCore
+source-root: Sources/HoursCore
+owner: 'dave'
+last-reviewed: 2026-12-31
+---
+
 # Let an AI assistant write your setup file
 
 You can ask an AI coding assistant to look at folder and file names on your Mac and write the

@@ -1,48 +1,50 @@
 import Foundation
 import HoursCore
-import XCTest
+import Testing
 @testable import HoursStore
 
-final class WorkdayStoreTests: XCTestCase {
+final class WorkdayStoreTests {
     private var root: URL!
 
-    override func setUpWithError() throws {
+    init() throws {
+
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("WorkdayStoreTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    deinit {
+
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
-    func testOlderStoreWithoutWorkdayUsesDefault() async throws {
+    @Test func testOlderStoreWithoutWorkdayUsesDefault() async throws {
         let store = try HoursStore(url: root.appendingPathComponent("old.db"), machine: "Alpha")
         let workday = try await store.workday()
-        XCTAssertEqual(workday, .default)
+        #expect(workday == .default)
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(pending.isEmpty)
+        #expect(pending.isEmpty)
     }
 
-    func testSaveWorkdayQueuesOneSettingsRecordAndDeduplicates() async throws {
+    @Test func testSaveWorkdayQueuesOneSettingsRecordAndDeduplicates() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let custom = Workday(days: [.mon, .tue, .wed], from: "09:00", to: "17:00")
         try await store.saveWorkday(custom)
         let first = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(first.map(\.table), ["settings"])
-        XCTAssertEqual(first.first?.id, "workday")
+        #expect(first.map(\.table) == ["settings"])
+        #expect(first.first?.id == "workday")
         let saved = try await store.workday()
-        XCTAssertEqual(saved, custom)
+        #expect(saved == custom)
         try await store.saveWorkday(custom)
         let second = try await store.pendingRecords(limit: 100)
-        XCTAssertEqual(second, first)
+        #expect(second == first)
         try await store.markPushed(first)
         try await store.saveWorkday(custom)
         let after = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(after.isEmpty)
+        #expect(after.isEmpty)
     }
 
-    func testApplySyncedWorkdayAndRejectBadSettingsRecord() async throws {
+    @Test func testApplySyncedWorkdayAndRejectBadSettingsRecord() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let body: JSONValue = .object(["item": .object([
             "days": .array([.string("sat"), .string("sun")]),
@@ -58,10 +60,10 @@ final class WorkdayStoreTests: XCTestCase {
                                  body: .object(["nope": .bool(true)]))
         try await store.apply([good, badID, badBody])
         let applied = try await store.workday()
-        XCTAssertEqual(applied, Workday(days: [.sat, .sun], from: "10:00", to: "14:00"))
+        #expect(applied == Workday(days: [.sat, .sun], from: "10:00", to: "14:00"))
     }
 
-    func testImportSetupSavesWorkdayInOneTransaction() async throws {
+    @Test func testImportSetupSavesWorkdayInOneTransaction() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let custom = Workday(days: [.mon], from: "07:00", to: "15:00")
         try await store.importSetup(SetupFile(
@@ -70,13 +72,13 @@ final class WorkdayStoreTests: XCTestCase {
             sources: SourcesConfig(workday: custom)
         ))
         let imported = try await store.workday()
-        XCTAssertEqual(imported, custom)
+        #expect(imported == custom)
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(pending.contains { $0.table == "projects" && $0.id == "LARK" })
-        XCTAssertTrue(pending.contains { $0.table == "settings" && $0.id == "workday" })
+        #expect(pending.contains { $0.table == "projects" && $0.id == "LARK" })
+        #expect(pending.contains { $0.table == "settings" && $0.id == "workday" })
     }
 
-    func testSourcesConfigIsPerMacAndNotSynced() async throws {
+    @Test func testSourcesConfigIsPerMacAndNotSynced() async throws {
         let store = try HoursStore(url: URL(fileURLWithPath: ":memory:"), machine: "Alpha")
         let config = SourcesConfig(
             off: ["Copilot"], codeFolders: ["~/code"],
@@ -86,15 +88,15 @@ final class WorkdayStoreTests: XCTestCase {
         )
         try await store.saveSourcesConfig(config)
         let loaded = try await store.sourcesConfig()
-        XCTAssertEqual(loaded.off, ["Copilot"])
-        XCTAssertEqual(loaded.codeFolders, ["~/code"])
-        XCTAssertEqual(loaded.transcriptList.map(\.name), ["Calls"])
-        XCTAssertEqual(loaded.workday, nil)
+        #expect(loaded.off == ["Copilot"])
+        #expect(loaded.codeFolders == ["~/code"])
+        #expect(loaded.transcriptList.map(\.name) == ["Calls"])
+        #expect(loaded.workday == nil)
         let pending = try await store.pendingRecords(limit: 100)
-        XCTAssertTrue(pending.isEmpty)
+        #expect(pending.isEmpty)
     }
 
-    func testReadOnlyStoreReadsWhileAnotherStoreIsOpenAndChangesNothing() async throws {
+    @Test func testReadOnlyStoreReadsWhileAnotherStoreIsOpenAndChangesNothing() async throws {
         let url = root.appendingPathComponent("hours.db")
         let store = try HoursStore(url: url, machine: "Alpha")
         try await store.importSetup(SetupFile(
@@ -110,19 +112,19 @@ final class WorkdayStoreTests: XCTestCase {
         let before = try Data(contentsOf: url)
         let readOnly = try HoursStore(readOnlyURL: url)
         let projects = try await readOnly.projects()
-        XCTAssertEqual(projects.map(\.name), ["LARK"])
+        #expect(projects.map(\.name) == ["LARK"])
         let codes = try await readOnly.codes()
-        XCTAssertEqual(codes.map(\.code), ["LARK"])
+        #expect(codes.map(\.code) == ["LARK"])
         let workday = try await readOnly.workday()
-        XCTAssertEqual(workday.from, "09:00")
+        #expect(workday.from == "09:00")
         let sources = try await readOnly.sourcesConfig()
-        XCTAssertEqual(sources.offList, ["Copilot"])
-        XCTAssertEqual(try Data(contentsOf: url), before)
+        #expect(sources.offList == ["Copilot"])
+        #expect(try Data(contentsOf: url) == before)
         let pending = try await readOnly.pendingRecords(limit: 10)
-        XCTAssertFalse(pending.contains { $0.table == "settings" && $0.deleted })
+        #expect(!(pending.contains { $0.table == "settings" && $0.deleted }))
     }
 
-    func testReadOnlyStoreRefusesMissingFile() {
-        XCTAssertThrowsError(try HoursStore(readOnlyURL: root.appendingPathComponent("missing.db")))
+    @Test func testReadOnlyStoreRefusesMissingFile() {
+        #expect(throws: (any Error).self) { try HoursStore(readOnlyURL: root.appendingPathComponent("missing.db")) }
     }
 }
