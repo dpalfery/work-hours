@@ -77,6 +77,14 @@ per-file zsh verification gate — is in the
 
 What is planned and where it stands: [docs/features](docs/features/README.md).
 
+## Supply chain checks
+
+OpenSSF Scorecard runs in two places with different scopes. The Scorecard workflow runs a full scan on pushes to `main` and on a weekly schedule. It uploads SARIF to GitHub code scanning and as a workflow artifact, with no external publication.
+
+The CI pull request job runs a subset of checks and provides an informational score for that commit in the job summary, with a JSON artifact. Compare that score only against runs that use the same set of checks.
+
+Separate dependency vulnerability checks continue to run in CI.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
