@@ -5,7 +5,7 @@ import Testing
 @testable import MacUsageReader
 
 /// A second, minimal SEGB v2 reader written independently, compared
-/// with the vendored library on the same generated files.
+/// with the AppUsage library on the same generated files.
 @Suite(.serialized)
 final class SEGBComparisonTests: MacUsageTestCase {
     private struct MiniEvent: Equatable {

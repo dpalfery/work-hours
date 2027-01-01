@@ -28,8 +28,8 @@ let package = Package(
         .executable(name: "hoursctl", targets: ["hoursctl"]),
     ],
     dependencies: [
-        .package(path: "Vendor/swift-app-usage"),
-        .package(path: "Vendor/swift-sqlite-reader"),
+        .package(url: "https://github.com/arraypress/swift-app-usage.git", exact: "0.1.2"),
+        .package(url: "https://github.com/arraypress/swift-sqlite-reader.git", exact: "0.2.0"),
     ],
     targets: [
         .target(name: "HoursCore"),

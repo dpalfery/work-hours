@@ -4,7 +4,7 @@ A macOS menu bar app that works out your hours per project from evidence already
 
 ## Install
 
-Requirements: macOS 15 or later and the Xcode command line tools (Swift 6).
+Requirements: macOS 15 or later, the Xcode command line tools, and Swift 6.2 or later (the minimum required by both SwiftPM packages).
 
 ### Build and sign
 
@@ -16,6 +16,10 @@ This makes a release build of `WorkHoursApp`, draws the app icon (a clock face) 
 `packaging/make-icon.swift`, assembles `dist/Work Hours.app` (bundle ID `com.dpalfery.workhours`,
 `LSUIElement`, minimum macOS 15) and signs it with the "Developer ID Application" identity for team
 `J2UNNQ466J`, hardened runtime and a timestamp. The version comes from `VERSION`, or from `git describe` when that file is absent.
+
+On the first build, Swift Package Manager downloads [swift-app-usage](https://github.com/arraypress/swift-app-usage)
+and [swift-sqlite-reader](https://github.com/arraypress/swift-sqlite-reader). The project pins their
+versions in `Package.swift` and their revisions in `Package.resolved`. The app bundle includes both licenses.
 
 The bundle ID and signing identity stay the same across updates, so once you grant Full Disk Access
 in System Settings > Privacy & Security > Full Disk Access the permission is kept after updating.

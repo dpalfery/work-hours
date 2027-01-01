@@ -22,4 +22,4 @@ Add one document per rule and list it here.
 | [Never touch real user data](never-touch-real-user-data.md) | Tests, fixtures, manual checks |
 | [Privacy and read-only readers](privacy-and-read-only-readers.md) | Readers, evidence, sync, warnings, logs |
 | [One bad record must not lose the rest](one-bad-record-must-not-lose-the-rest.md) | Readers and parsers |
-| [No new dependencies; Vendor is upstream](no-new-dependencies-vendor-is-upstream.md) | Every change |
+| [Dependency approval and updates](no-new-dependencies-vendor-is-upstream.md) | Every change |

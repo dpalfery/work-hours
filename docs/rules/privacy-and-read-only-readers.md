@@ -16,5 +16,5 @@ names.
 
 Readers are strictly read-only. Copy a live SQLite database (with `-wal`
 and `-shm`) to a temporary folder before opening it, and delete the copy
-afterwards. The vendored `SQLiteReader` does this; do not open a live
+afterwards. The upstream `SQLiteReader` package does this. Do not open a live
 database directly.

@@ -1,0 +1,24 @@
+{
+  "originHash" : "1e86293df689ad08517a3e360d95f5d9ec42d21708b8bbfb72ceb8fea25d473b",
+  "pins" : [
+    {
+      "identity" : "swift-app-usage",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/arraypress/swift-app-usage.git",
+      "state" : {
+        "revision" : "4266f48c2645214019ce6f9b44beb45dc998d510",
+        "version" : "0.1.2"
+      }
+    },
+    {
+      "identity" : "swift-sqlite-reader",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/arraypress/swift-sqlite-reader.git",
+      "state" : {
+        "revision" : "cb6eec46c4c9dbd89ffa4dcd3ad5b681117c92d7",
+        "version" : "0.2.0"
+      }
+    }
+  ],
+  "version" : 3
+}

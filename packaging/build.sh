@@ -42,10 +42,10 @@ if ! security find-identity -v -p codesigning 2>/dev/null | grep -Fq -- "$SIGN_I
 fi
 
 print -- "Building WorkHoursApp and hoursctl (release)..."
-swift build -c release --product WorkHoursApp
-swift build -c release --product hoursctl
+swift build -c release --force-resolved-versions --product WorkHoursApp
+swift build -c release --force-resolved-versions --product hoursctl
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$(swift build -c release --force-resolved-versions --show-bin-path)"
 [[ -x "$BIN_DIR/WorkHoursApp" ]] || die "release binary not found at $BIN_DIR/WorkHoursApp"
 [[ -x "$BIN_DIR/hoursctl" ]] || die "release helper not found at $BIN_DIR/hoursctl"
 
@@ -64,6 +64,9 @@ cp "$BIN_DIR/hoursctl" "$APP/Contents/Helpers/hoursctl"
 chmod +x "$APP/Contents/Helpers/hoursctl"
 
 cp "$PACKAGING_BUILD/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+for package in swift-app-usage swift-sqlite-reader; do
+    cp "$ROOT/.build/checkouts/$package/LICENSE" "$APP/Contents/Resources/$package-LICENSE.txt"
+done
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
