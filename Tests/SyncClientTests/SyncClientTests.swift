@@ -623,6 +623,27 @@ final class SyncClientTests {
 
     // MARK: - Real service
 
+    private static let evidenceWireFields: Set<String> = [
+        "id", "kind", "start", "end", "project", "machine", "app",
+    ]
+
+    private func checkDatabasePrivacy(path: String, canaries: [String], requireWAL: Bool = false) throws {
+        for suffix in ["", "-wal", "-shm"] {
+            let file = path + suffix
+            let required = suffix.isEmpty || (requireWAL && suffix == "-wal")
+            guard required || FileManager.default.fileExists(atPath: file) else { continue }
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: file))
+            expectCanariesAbsent(bytes, canaries: canaries, source: file)
+        }
+    }
+
+    private func expectCanariesAbsent(_ data: Data, canaries: [String], source: String) {
+        for canary in canaries {
+            #expect(data.range(of: Data(canary.utf8)) == nil,
+                    "synthetic localDetail canary leaked into \(source)")
+        }
+    }
+
     @Test func testRealServiceTwoWaySyncAndReplacedDatabase() async throws {
         let token = "test-token-\(UUID().uuidString)"
         let port = try freeLocalPort()
@@ -717,6 +738,57 @@ final class SyncClientTests {
         #expect(!(replacedText.isEmpty))
         #expect(!(replacedText.contains("localDetail")))
         #expect(!(replacedText.contains("private real subject 98765")))
+    }
+
+    @Test func testPrivacyBoundaryForEveryEvidenceKindThroughRealService() async throws {
+        let token = "test-token-\(UUID().uuidString)"
+        let server = try RunningServer(port: freeLocalPort(), token: token, tempDir: root, name: "privacy-server")
+        defer { server.stop() }
+        try await server.waitUntilReady()
+
+        let origin = try await fileStore("origin", machine: "Alpha")
+        let peer = try await fileStore("peer", machine: "Beta")
+        let kinds = Evidence.Kind.allCases
+        let interval = DateInterval(start: base, duration: Double(kinds.count) * 60)
+        let items = kinds.enumerated().map { index, kind in
+            let start = base.addingTimeInterval(Double(index) * 60)
+            return Evidence(id: "privacy-\(kind.rawValue)", kind: kind, start: start,
+                            end: start.addingTimeInterval(30), project: kind == .appFocus ? nil : "ORCH",
+                            machine: "Alpha", app: kind == .appFocus ? "com.example.privacyapp" : nil,
+                            localDetail: "LOCAL-DETAIL-\(kind.rawValue)-\(UUID().uuidString)")
+        }
+        let canaries = items.compactMap(\.localDetail)
+        try #require(canaries.count == kinds.count)
+        try await origin.replaceEvidence(items, kinds: Set(kinds), in: interval)
+
+        let sender = SyncClient(store: origin, server: server.url, token: token, session: recordingSession())
+        let receiver = SyncClient(store: peer, server: server.url, token: token, session: recordingSession())
+        let sent = try await sender.sync()
+        let received = try await receiver.sync()
+        #expect(sent.pushed == kinds.count)
+        #expect(received.pulled == kinds.count)
+
+        var wireIDs: Set<String> = []
+        for body in RecordingState.shared.recordedBodies where !body.isEmpty {
+            expectCanariesAbsent(body, canaries: canaries, source: "sync request bytes")
+            #expect(body.range(of: Data("localDetail".utf8)) == nil)
+            let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let records = try #require(json["records"] as? [[String: Any]])
+            for record in records where (record["table"] as? String) == "evidence" {
+                let fields = try #require(record["body"] as? [String: Any])
+                #expect(Set(fields.keys).isSubset(of: Self.evidenceWireFields))
+                wireIDs.insert(try #require(fields["id"] as? String))
+            }
+        }
+        #expect(wireIDs == Set(items.map(\.id)))
+
+        let localItems = try await origin.evidence(in: interval)
+        let peerItems = try await peer.evidence(in: interval)
+        #expect(Set(localItems) == Set(items))
+        #expect(Set(peerItems) == Set(items.map(\.forSync)))
+        #expect(peerItems.allSatisfy { $0.localDetail == nil })
+        try checkDatabasePrivacy(path: server.dbPath, canaries: canaries, requireWAL: true)
+        try checkDatabasePrivacy(path: root.appendingPathComponent("peer.db").path, canaries: canaries)
     }
 }
 

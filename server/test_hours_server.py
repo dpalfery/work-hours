@@ -1036,7 +1036,13 @@ class HoursServerTests(unittest.TestCase):
 
     def test_logs_only_method_path_status(self):
         stream = io.StringIO()
-        h = self.start(log_stream=stream)
+        server_token = "SYNTH-CREDENTIAL-ACCEPTED-81C4E7"
+        wrong_token = "SYNTH-CREDENTIAL-WRONG-5D2F90"
+        basic_credential = "SYNTH-CREDENTIAL-BASIC-3A6B12"
+        activity_project = "SYNTH-ACTIVITY-PROJECT-9F4A1C"
+        activity_app = "SYNTH-ACTIVITY-APP-2E8D55"
+        rejected_marker = "SYNTH-REJECTED-ACTIVITY-C7A3B8"
+        h = self.start(token=server_token, log_stream=stream)
         secret_body = make_record(
             id="e1",
             body={
@@ -1044,26 +1050,72 @@ class HoursServerTests(unittest.TestCase):
                 "kind": "commit",
                 "start": "2026-12-22T21:37:00.000Z",
                 "end": "2026-12-22T21:37:00.000Z",
-                "project": "SECRET_PROJECT",
+                "project": activity_project,
                 "machine": "StudioMac",
-                "app": "Terminal",
+                "app": activity_app,
             },
         )
-        h.request("POST", "/v1/push", body={"records": [secret_body]})
-        h.request("POST", "/v1/push", body={"records": []}, token="SECRET_WRONG_TOKEN")
-        h.request("GET", "/v1/pull?since=0&limit=5")
+        status, accepted_reply = h.request(
+            "POST", "/v1/push", body={"records": [secret_body]}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(accepted_reply["accepted"], 1)
+
+        rejected_body = make_record(id="e2")
+        rejected_body["body"]["title"] = rejected_marker
+        status, rejected_reply = h.request(
+            "POST", "/v1/push", body={"records": [rejected_body]}
+        )
+        self.assertEqual(status, 422)
+        self.assertIsInstance(rejected_reply.get("error"), str)
+
+        status, wrong_token_reply = h.request(
+            "POST", "/v1/push", body={"records": []}, token=wrong_token
+        )
+        self.assertEqual(status, 401)
+        status, basic_reply = h.request(
+            "POST",
+            "/v1/push",
+            body={"records": []},
+            token=None,
+            headers={"Authorization": "Basic " + basic_credential},
+        )
+        self.assertEqual(status, 401)
+
+        status, pull_reply = h.request("GET", "/v1/pull?since=0&limit=5")
+        self.assertEqual(status, 200)
+        self.assertEqual(pull_reply["records"], [secret_body])
+
         lines = [line for line in stream.getvalue().splitlines() if line]
         self.assertIn("POST /v1/push 200", lines)
+        self.assertIn("POST /v1/push 422", lines)
         self.assertIn("POST /v1/push 401", lines)
         self.assertIn("GET /v1/pull 200", lines)
-        text = stream.getvalue()
-        for hidden in (
-            "secret-token",
-            "SECRET_PROJECT",
-            "SECRET_WRONG_TOKEN",
+        hidden_values = (
+            server_token,
+            wrong_token,
+            basic_credential,
+            activity_project,
+            activity_app,
+            rejected_marker,
             "records",
-        ):
+        )
+        text = stream.getvalue()
+        for hidden in hidden_values:
             self.assertNotIn(hidden, text)
+        for label, reply in (
+            ("accepted", accepted_reply),
+            ("rejected", rejected_reply),
+            ("wrong token", wrong_token_reply),
+            ("basic", basic_reply),
+        ):
+            response_text = json.dumps(reply)
+            for hidden in hidden_values:
+                with self.subTest(response=label, hidden=hidden):
+                    self.assertNotIn(hidden, response_text)
+        pull_response_text = json.dumps(pull_reply)
+        for credential in (server_token, wrong_token, basic_credential):
+            self.assertNotIn(credential, pull_response_text)
         for line in lines:
             self.assertRegex(line, r"^(GET|POST) /\S* \d{3}$")
 
