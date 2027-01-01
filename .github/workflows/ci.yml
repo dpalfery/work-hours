@@ -65,8 +65,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
 
-      - name: Sync environment (Python 3.15)
-        run: uv sync --locked --python 3.15
+      - name: Sync environment (Python 3.15.3)
+        run: uv sync --locked --python 3.15.3
 
       - name: Lint and typecheck
         run: |

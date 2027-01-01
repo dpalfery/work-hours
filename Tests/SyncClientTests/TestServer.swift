@@ -49,7 +49,8 @@ final class RunningServer {
             .deletingLastPathComponent().deletingLastPathComponent()
         let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
-        // Run the server under the uv-managed Python (3.12+), not the macOS
+        // Run the server under the uv-managed Python (3.15.3+, pinned in
+        // .python-version), not the macOS
         // Command Line Tools Python 3.9.6, which is end of life.
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.currentDirectoryURL = testsDir

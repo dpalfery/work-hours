@@ -2,7 +2,7 @@
 name = "work-hours"
 version = "0.1.0"
 description = "Work Hours sync service (stdlib-only Python server) and macOS app"
-requires-python = ">=3.15"
+requires-python = ">=3.15.3"
 dependencies = []
 
 [dependency-groups]
@@ -19,7 +19,7 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "S"]
 # Keep datetime.timezone.utc (not datetime.UTC) for consistency with the
-# existing code; the project requires Python 3.15+.
+# existing code; the project requires Python 3.15.3+.
 ignore = ["UP017"]
 
 [tool.ruff.lint.per-file-ignores]
