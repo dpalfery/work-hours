@@ -1,13 +1,11 @@
 # CI — Swift build and tests on macOS, sync server tests on Linux,
-# plus free open-source security scans (gitleaks, Semgrep, Bandit).
-# No CodeQL: no license for it in this private repo. The scans below
-# are the pre-public gate; re-check them before flipping visibility.
+# workflow lint, dependency checks, and security scans.
+# CodeQL runs separately in codeql.yml.
 
 name: CI
 
 "on":
   push:
-
     branches: [main]
   pull_request:
     branches: [main]
@@ -38,11 +36,26 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
 
+      - name: Prepare the locked Python environment for sync tests
+        run: uv sync --locked --python 3.15.3
+
       - name: Build
-        run: swift build
+        run: swift build --force-resolved-versions
 
       - name: Test
-        run: swift test
+        run: swift test --force-resolved-versions
+
+      - name: Release build WorkHoursApp
+        run: swift build -c release --force-resolved-versions --product WorkHoursApp
+
+      - name: Release build hoursctl
+        run: swift build -c release --force-resolved-versions --product hoursctl
+
+      - name: Release packaging tests
+        run: /bin/zsh packaging/test-release.sh
+
+      - name: Install-release packaging tests
+        run: /bin/zsh packaging/test-install-release.sh
 
       - name: Shell syntax
         run: |
@@ -139,6 +152,66 @@ jobs:
       - name: Scan
         run: uvx --from 'bandit==1.9.4' bandit server/hours_server.py -ll -q
 
+  lint:
+    name: Workflow lint (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
+
+      - name: Install actionlint
+        run: |
+          set -euo pipefail
+          version="1.7.12"
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          sha256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}" -o "$RUNNER_TEMP/$archive"
+          echo "${sha256}  $RUNNER_TEMP/${archive}" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run actionlint
+        run: actionlint
+
+      - name: Run zizmor
+        run: uvx --from 'zizmor==1.34.0' zizmor --color never .github/workflows
+
+  dependencies:
+    name: Dependency security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Scan all locked Swift and Python packages
+        run: |
+          set -euo pipefail
+          scanner="$RUNNER_TEMP/osv-scanner"
+          curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 -o "$scanner"
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  $scanner" | sha256sum -c -
+          chmod +x "$scanner"
+          "$scanner" scan source -L Package.resolved -L uv.lock
+
+      - name: Review dependency changes including GitHub Actions
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
@@ -148,21 +221,27 @@ jobs:
       - secrets
       - semgrep
       - bandit
+      - lint
+      - dependencies
     if: always()
     steps:
       - name: Evaluate gate results
         run: |
           set -euo pipefail
-          echo "## CI Results" > results.md
-          echo "" >> results.md
-          echo "| Job | Status |" >> results.md
-          echo "|-----|--------|" >> results.md
-          echo "| Swift build and test | ${{ needs.swift.result }} |" >> results.md
-          echo "| Server tests | ${{ needs.server.result }} |" >> results.md
-          echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |" >> results.md
-          echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |" >> results.md
-          echo "| Python scan (Bandit) | ${{ needs.bandit.result }} |" >> results.md
-          echo "" >> results.md
+          {
+            echo "## CI Results"
+            echo ""
+            echo "| Job | Status |"
+            echo "|-----|--------|"
+            echo "| Swift build and test | ${{ needs.swift.result }} |"
+            echo "| Server tests | ${{ needs.server.result }} |"
+            echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |"
+            echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |"
+            echo "| Python scan (Bandit) | ${{ needs.bandit.result }} |"
+            echo "| Workflow lint (actionlint, zizmor) | ${{ needs.lint.result }} |"
+            echo "| Dependency security | ${{ needs.dependencies.result }} |"
+            echo ""
+          } > results.md
 
           FAILED=false
           for result in \
@@ -170,7 +249,9 @@ jobs:
             "${{ needs.server.result }}" \
             "${{ needs.secrets.result }}" \
             "${{ needs.semgrep.result }}" \
-            "${{ needs.bandit.result }}"; do
+            "${{ needs.bandit.result }}" \
+            "${{ needs.lint.result }}" \
+            "${{ needs.dependencies.result }}"; do
             if [ "$result" != "success" ]; then
               FAILED=true
               break
@@ -178,16 +259,20 @@ jobs:
           done
 
           if [ "$FAILED" = "true" ]; then
-            echo "## Gate FAILED" >> results.md
-            echo "" >> results.md
-            echo "One or more required jobs failed or were cancelled." >> results.md
+            {
+              echo "## Gate FAILED"
+              echo ""
+              echo "One or more required jobs failed or were cancelled."
+            } >> results.md
             cat results.md
             exit 1
           fi
 
-          echo "## Gate PASSED" >> results.md
-          echo "" >> results.md
-          echo "All required checks passed." >> results.md
+          {
+            echo "## Gate PASSED"
+            echo ""
+            echo "All required checks passed."
+          } >> results.md
           cat results.md
 
       - name: Upload gate results

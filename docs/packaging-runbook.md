@@ -73,7 +73,9 @@ Before preparing:
    shallow checkout is refused, as is a checkout whose HEAD differs from
    the requested SHA.
 4. Run the [local verification gate](#local-verification-gate) on that
-   SHA. Existing CI does not run these checks and cannot substitute.
+   SHA. CI runs both zsh regression suites and release builds without
+   signing, but it cannot substitute for the local gate or the owner
+   checks below.
 
 ```sh
 packaging/release.sh --commit <full-sha> --version <MAJOR.MINOR.PATCH> \
@@ -283,10 +285,12 @@ of escalating privileges or creating a second copy.
 
 ## Local verification gate
 
-Existing CI does not run the release checks, so focused zsh evidence
-on the qualified SHA is required locally (no signing, network, brew,
-or GUI). Run each script's syntax check separately — one `zsh -n`
-invocation over several files is not sufficient evidence:
+CI now runs both zsh regression suites, the Swift tests, and release builds
+of `WorkHoursApp` and `hoursctl` without signing. CI does not run the release
+signing, notarization, tag, or publish steps, so focused evidence on the
+qualified SHA is still required locally. The zsh suites need no signing,
+network, brew, or GUI. The first Swift build needs network access to fetch the locked
+packages. Check each script's syntax separately before running the suites.
 
 ```zsh
 set -euo pipefail
