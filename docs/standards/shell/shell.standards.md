@@ -103,9 +103,10 @@ paths:
 
 - `zsh -n` parses every script, **one file per invocation** (see
   Commands). Note that `zsh -n` only parses — it does not catch
-  runtime errors. Existing CI does not run the release checks, so
-  this per-file syntax loop plus the focused tests below are the
-  required local evidence, re-run on the qualified release SHA.
+  runtime errors. CI runs the syntax loop, both zsh suites and
+  unsigned release builds. Repeat the loop and suites locally on the
+  qualified release SHA. The release operator still verifies signing,
+  notarization and distribution as described in the release runbook.
 - `packaging/test-release.sh` covers `release.sh` and
   `notarize.sh`: stapled-only publication, refused unqualified
   inputs, release-identity mismatch, and no artifact left on
