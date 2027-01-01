@@ -126,7 +126,7 @@ keep them mode `600` and restrict the backup directory. If the service is stoppe
 sudo useradd --system --home /var/lib/hours --shell /usr/sbin/nologin hours
 sudo install -d -m 700 -o hours -g hours /etc/hours /var/lib/hours
 sudo install -m 600 -o hours -g hours token /etc/hours/token
-sudo install -d /opt/work-hours
+sudo install -d -m 755 -o hours -g hours /opt/work-hours
 sudo cp -R server /opt/work-hours/server
 sudo cp pyproject.toml uv.lock /opt/work-hours/
 sudo -u hours uv sync --project /opt/work-hours --frozen

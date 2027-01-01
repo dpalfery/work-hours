@@ -21,6 +21,7 @@ MAX_BODY = 8 * 1024 * 1024
 MAX_RECORDS = 2000
 DEFAULT_LIMIT = 2000
 MAX_LIMIT = 2000
+MAX_CONCURRENT_CONNECTIONS = 16
 
 TABLES = frozenset(
     (
@@ -351,7 +352,46 @@ class HoursHTTPServer(ThreadingHTTPServer):
         self.log_stream = sys.stderr if log_stream is None else log_stream
         self._log_lock = threading.Lock()
         self._store_closed = False
+        # Cap accepted connections, not just dispatched requests: a permit is
+        # held from accept until the connection thread ends, so slow-header
+        # connections cannot accumulate unbounded threads.
+        self._concurrency_semaphore = threading.BoundedSemaphore(
+            MAX_CONCURRENT_CONNECTIONS
+        )
         super().__init__(server_address, handler_class)
+
+    def process_request(self, request, client_address):
+        if not self._concurrency_semaphore.acquire(blocking=False):
+            self._reject_overloaded(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._concurrency_semaphore.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._concurrency_semaphore.release()
+
+    def _reject_overloaded(self, request):
+        self.log_event("-", "-", 503)
+        body = b'{"error":"too many concurrent requests"}'
+        response = (
+            b"HTTP/1.0 503 Service Unavailable\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n"
+            b"Cache-Control: no-store\r\n"
+            b"X-Content-Type-Options: nosniff\r\n"
+            b"Connection: close\r\n\r\n" + body
+        )
+        try:
+            request.sendall(response)
+        except OSError:
+            pass
+        self.shutdown_request(request)
 
     def log_event(self, method, path, status):
         line = f"{method} {path} {status}\n"
@@ -375,10 +415,6 @@ class HoursHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
     timeout = 30
     server: HoursHTTPServer
-    # ThreadingHTTPServer spawns an unbounded thread per connection; cap the
-    # number of requests handled at once so a slow client cannot exhaust the
-    # process. Excess requests get a 503 instead of a thread.
-    _concurrency_semaphore = threading.BoundedSemaphore(16)
 
     def log_message(self, format, *args):
         pass
@@ -408,13 +444,7 @@ class HoursHandler(BaseHTTPRequestHandler):
         self._handle("OPTIONS")
 
     def _handle(self, method):
-        if not self._concurrency_semaphore.acquire(blocking=False):
-            self._respond(503, {"error": "too many concurrent requests"}, "-")
-            return
-        try:
-            self._dispatch(method)
-        finally:
-            self._concurrency_semaphore.release()
+        self._dispatch(method)
 
     def _dispatch(self, method):
         try:
@@ -625,12 +655,21 @@ def resolve_token(env=None, token_file=None):
     """Returns the bearer token from the token file or HOURS_TOKEN."""
     env = os.environ if env is None else env
     if token_file:
-        if os.stat(token_file).st_mode & 0o077:
-            raise ValueError(
-                "token file is readable by group or others; chmod 600 it first"
-            )
-        with open(token_file, encoding="utf-8") as handle:
-            token = handle.read().strip()
+        # Check and read the same descriptor so a replaced path cannot pass
+        # the permission check with a different file.
+        fd = os.open(token_file, os.O_RDONLY)
+        try:
+            if os.fstat(fd).st_mode & 0o077:
+                raise ValueError(
+                    "token file is readable by group or others; chmod 600 it first"
+                )
+            handle = os.fdopen(fd, encoding="utf-8")
+            fd = -1
+            with handle:
+                token = handle.read().strip()
+        finally:
+            if fd >= 0:
+                os.close(fd)
     else:
         token = (env.get("HOURS_TOKEN") or "").strip()
     if not token:

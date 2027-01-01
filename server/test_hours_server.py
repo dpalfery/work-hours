@@ -173,18 +173,40 @@ class HoursServerTests(unittest.TestCase):
 
     def test_concurrency_cap_returns_503(self):
         h = self.start()
-        semaphore = hours_server.HoursHandler._concurrency_semaphore
+        semaphore = h.server._concurrency_semaphore
         acquired = 0
         try:
             while semaphore.acquire(blocking=False):
                 acquired += 1
-            self.assertGreater(acquired, 0)
+            self.assertEqual(acquired, hours_server.MAX_CONCURRENT_CONNECTIONS)
             status, body = h.request("GET", "/v1/health", token=None)
             self.assertEqual(status, 503)
             self.assertEqual(body, {"error": "too many concurrent requests"})
         finally:
             for _ in range(acquired):
                 semaphore.release()
+
+    def test_slow_header_connections_consume_concurrency_cap(self):
+        h = self.start()
+        sockets = []
+        try:
+            for _ in range(hours_server.MAX_CONCURRENT_CONNECTIONS):
+                sockets.append(
+                    socket.create_connection(("127.0.0.1", h.port), timeout=5)
+                )
+            status = 200
+            deadline = time.monotonic() + 5
+            while status != 503 and time.monotonic() < deadline:
+                status, _ = h.request("GET", "/v1/health", token=None)
+            self.assertEqual(status, 503)
+        finally:
+            for sock in sockets:
+                sock.close()
+        status = 503
+        deadline = time.monotonic() + 5
+        while status != 200 and time.monotonic() < deadline:
+            status, _ = h.request("GET", "/v1/health", token=None)
+        self.assertEqual(status, 200)
 
     def test_responses_carry_nosniff_header(self):
         h = self.start()
