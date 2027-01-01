@@ -18,16 +18,34 @@ enum ExclusiveInstallRename {
         guard sourceParent.count == destinationParent.count + 1,
               Array(sourceParent.dropLast()) == destinationParent,
               let stagingName = sourceParent.last,
-              stagingName != appName,
-              stagingDirectoryState(path: absolutePath(sourceParent)) != .notPrivate else {
+              stagingName != appName else {
             return 2
         }
 
-        let source = absolutePath(sourceComponents)
-        let destination = absolutePath(destinationComponents)
-        let result = source.withCString { sourcePath in
-            destination.withCString { destinationPath in
-                renamex_np(sourcePath, destinationPath, UInt32(RENAME_EXCL))
+        // Anchor every check and the rename on directory descriptors so a path
+        // swapped between check and use cannot redirect the publication.
+        let parentFD = absolutePath(destinationParent).withCString {
+            open($0, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        }
+        guard parentFD >= 0 else { return 1 }
+        defer { close(parentFD) }
+
+        let stagingFD = stagingName.withCString {
+            openat(parentFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        }
+        guard stagingFD >= 0 else {
+            return errno == ENOENT ? 1 : 2
+        }
+        defer { close(stagingFD) }
+
+        guard stagingDirectoryIsPrivate(stagingFD) else { return 2 }
+        guard sourceLeafIsDirectory(stagingFD) else { return 2 }
+
+        let result = appName.withCString { sourceName in
+            appName.withCString { destinationName in
+                renameatx_np(
+                    stagingFD, sourceName, parentFD, destinationName, UInt32(RENAME_EXCL)
+                )
             }
         }
         guard result != 0 else { return 0 }
@@ -53,22 +71,26 @@ enum ExclusiveInstallRename {
         components.isEmpty ? "/" : "/" + components.joined(separator: "/")
     }
 
-    private enum StagingDirectoryState {
-        case privateDirectory
-        case unavailable
-        case notPrivate
-    }
-
-    private static func stagingDirectoryState(path: String) -> StagingDirectoryState {
+    private static func stagingDirectoryIsPrivate(_ fd: Int32) -> Bool {
         var info = stat()
-        guard path.withCString({ lstat($0, &info) }) == 0 else { return .unavailable }
+        guard fstat(fd, &info) == 0 else { return false }
         let type = info.st_mode & mode_t(S_IFMT)
         let permissions = info.st_mode & 0o777
-        guard type == mode_t(S_IFDIR),
-              info.st_uid == geteuid(),
-              permissions == 0o700 else {
-            return .notPrivate
+        return type == mode_t(S_IFDIR)
+            && info.st_uid == geteuid()
+            && permissions == 0o700
+    }
+
+    private static func sourceLeafIsDirectory(_ stagingFD: Int32) -> Bool {
+        let leafFD = appName.withCString {
+            openat(stagingFD, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         }
-        return .privateDirectory
+        if leafFD >= 0 {
+            close(leafFD)
+            return true
+        }
+        // A missing leaf is left to the rename to report as a conflict-free
+        // failure; ENOENT must not be treated as an invalid operand.
+        return errno == ENOENT
     }
 }

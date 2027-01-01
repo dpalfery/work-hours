@@ -235,7 +235,20 @@ final class AppModelTests {
         let (reloaded, reloadedContinuation) = AsyncStream<Bool>.makeStream()
         rig.model.onReload = { reloadedContinuation.yield(true); reloadedContinuation.finish() }
         try await rig.store.saveRules([assign])
-        for await _ in reloaded { break }
+        let reloadedInTime = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await _ in reloaded { return true }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(5))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        #expect(reloadedInTime)
         rig.model.onReload = nil
         let afterAssign = rig.model.result(for: day)
         #expect(afterAssign?.totals["PRESALES"] ?? 0 > 0)

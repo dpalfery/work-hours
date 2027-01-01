@@ -54,6 +54,27 @@ final class ExclusiveInstallRenameTests {
         #expect(exists(staged.staging))
     }
 
+    @Test func refusesNonDirectorySourceLeaf() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let staged = try makeStagedBundle(in: root)
+        let leaf = staged.source
+        let destination = staged.destination
+
+        try FileManager.default.removeItem(at: leaf)
+        try Data("not a bundle".utf8).write(to: leaf)
+        #expect(ExclusiveInstallRename.run([leaf.path, destination.path]) == 2)
+        #expect(exists(leaf))
+        #expect(!exists(destination))
+
+        try FileManager.default.removeItem(at: leaf)
+        try FileManager.default.createSymbolicLink(
+            at: leaf, withDestinationURL: root.appendingPathComponent("elsewhere.app"))
+        #expect(ExclusiveInstallRename.run([leaf.path, destination.path]) == 2)
+        #expect(entryExists(leaf))
+        #expect(!exists(destination))
+    }
+
     @Test func refusesExistingBundleAndDanglingSymlink() throws {
         let root = try makeTemporaryDirectory()
         let linkRoot = try makeTemporaryDirectory()

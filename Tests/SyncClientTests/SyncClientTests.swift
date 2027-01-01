@@ -21,6 +21,7 @@ private final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     }
 }
 
+@Suite(.serialized)
 final class SyncClientTests {
     private var root: URL!
     private let base = Date(timeIntervalSince1970: 1_766_174_220.123)
@@ -711,7 +712,9 @@ final class SyncClientTests {
         let replacedClean = try await storeB.evidence(in: interval).allSatisfy { $0.localDetail == nil }
         #expect(replacedClean)
         let replacedBodies = RecordingState.shared.recordedBodies
+        #expect(!(replacedBodies.isEmpty))
         let replacedText = replacedBodies.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n")
+        #expect(!(replacedText.isEmpty))
         #expect(!(replacedText.contains("localDetail")))
         #expect(!(replacedText.contains("private real subject 98765")))
     }
