@@ -296,7 +296,11 @@ final class FakeServer: @unchecked Sendable {
     }
 }
 
-final class FakeURLProtocol: URLProtocol {
+final class FakeURLProtocol: URLProtocol, @unchecked Sendable {
+    private let loadQueue = DispatchQueue(label: "work-hours.fake-url-protocol")
+    private let stateLock = NSLock()
+    private var stopped = false
+
     override class func canInit(with request: URLRequest) -> Bool {
         guard let port = request.url?.port else { return false }
         return FakeRegistry.shared.server(for: port) != nil
@@ -309,24 +313,41 @@ final class FakeURLProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        let body = RequestBody.read(request)
-        switch server.handle(request, body: body) {
-        case .networkFailure:
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-        case .response(let response):
-            guard let url = request.url,
-                  let http = HTTPURLResponse(url: url, statusCode: response.status,
-                                             httpVersion: "HTTP/1.1", headerFields: response.headers) else {
-                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                return
+        // URLSession exposes a large upload body as httpBodyStream. Its bytes are
+        // not available until startLoading returns, so reading it synchronously
+        // here can deadlock the protocol callback thread.
+        let request = request
+        loadQueue.async { [self] in
+            let body = RequestBody.read(request)
+            guard !isStopped else { return }
+            switch server.handle(request, body: body) {
+            case .networkFailure:
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            case .response(let response):
+                guard let url = request.url,
+                      let http = HTTPURLResponse(url: url, statusCode: response.status,
+                                                 httpVersion: "HTTP/1.1", headerFields: response.headers) else {
+                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+                if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
+                client?.urlProtocolDidFinishLoading(self)
             }
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
-            client?.urlProtocolDidFinishLoading(self)
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        stateLock.lock()
+        stopped = true
+        stateLock.unlock()
+    }
+
+    private var isStopped: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return stopped
+    }
 }
 
 enum RequestBody {

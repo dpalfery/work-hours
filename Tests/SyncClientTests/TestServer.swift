@@ -50,13 +50,21 @@ final class RunningServer {
         let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
         // Run the server under the uv-managed Python (3.15.3+, pinned in
-        // .python-version), not the macOS
-        // Command Line Tools Python 3.9.6, which is end of life.
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        // .python-version), not the macOS Command Line Tools Python 3.9.6,
+        // which is end of life. Prefer the synced environment directly so
+        // every test does not pay uv's launch and environment-check cost.
         process.currentDirectoryURL = testsDir
-        process.arguments = ["uv", "run", "python", serverPath, "--db", dbPath,
-                             "--host", "127.0.0.1", "--port", String(port),
-                             "--token-file", tokenPath]
+        let serverArguments = [serverPath, "--db", dbPath,
+                               "--host", "127.0.0.1", "--port", String(port),
+                               "--token-file", tokenPath]
+        let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
+        if FileManager.default.isExecutableFile(atPath: venvPython.path) {
+            process.executableURL = venvPython
+            process.arguments = serverArguments
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["uv", "run", "python"] + serverArguments
+        }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

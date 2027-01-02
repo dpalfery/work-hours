@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  swift:
-    name: Swift build and test
+  swift-tests:
+    name: Swift build and tests
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -31,8 +31,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Tests/SyncClientTests/TestServer.swift spawns the sync server
-      # via `uv run python`, so uv must be present on the runner.
+      # Tests/SyncClientTests/TestServer.swift runs the sync server from
+      # this locked environment, so uv must be present on the runner.
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
 
@@ -44,6 +44,18 @@ jobs:
 
       - name: Test
         run: swift test --force-resolved-versions
+
+  swift-release:
+    name: Swift release and packaging
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Release build WorkHoursApp
         run: swift build -c release --force-resolved-versions --product WorkHoursApp
@@ -286,7 +298,8 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     needs:
-      - swift
+      - swift-tests
+      - swift-release
       - server
       - secrets
       - semgrep
@@ -303,7 +316,8 @@ jobs:
             echo ""
             echo "| Job | Status |"
             echo "|-----|--------|"
-            echo "| Swift build and test | ${{ needs.swift.result }} |"
+            echo "| Swift build and tests | ${{ needs.swift-tests.result }} |"
+            echo "| Swift release and packaging | ${{ needs.swift-release.result }} |"
             echo "| Server tests | ${{ needs.server.result }} |"
             echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |"
             echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |"
@@ -315,7 +329,8 @@ jobs:
 
           FAILED=false
           for result in \
-            "${{ needs.swift.result }}" \
+            "${{ needs.swift-tests.result }}" \
+            "${{ needs.swift-release.result }}" \
             "${{ needs.server.result }}" \
             "${{ needs.secrets.result }}" \
             "${{ needs.semgrep.result }}" \
