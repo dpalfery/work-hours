@@ -21,15 +21,14 @@ final class WorkdaySyncTests {
     }
 
     @Test func testWorkdaySyncsBetweenStores() async throws {
-        let server = FakeRegistry.shared.makeServer(token: "secret")
-        defer { FakeRegistry.shared.remove(port: server.port) }
+        let server = FakeServer(token: "secret")
         let storeA = try HoursStore(url: root.appendingPathComponent("a.db"), machine: "Alpha")
         let storeB = try HoursStore(url: root.appendingPathComponent("b.db"), machine: "Beta")
         let custom = Workday(days: [.mon, .tue, .thu], from: "08:30", to: "16:30")
         try await storeA.saveWorkday(custom)
 
-        let clientA = SyncClient(store: storeA, server: server.baseURL, token: "secret", session: fakeSession())
-        let clientB = SyncClient(store: storeB, server: server.baseURL, token: "secret", session: fakeSession())
+        let clientA = server.client(store: storeA)
+        let clientB = server.client(store: storeB)
         let reportA = try await clientA.sync()
         #expect(reportA.pushed == 1)
         let reportB = try await clientB.sync()
@@ -46,8 +45,7 @@ final class WorkdaySyncTests {
     }
 
     @Test func testOlderServiceWithoutSettingsStillSyncsOtherRecords() async throws {
-        let server = FakeRegistry.shared.makeServer(token: "secret")
-        defer { FakeRegistry.shared.remove(port: server.port) }
+        let server = FakeServer(token: "secret")
         server.rejectTables(["settings"])
         let store = try HoursStore(url: root.appendingPathComponent("old-service.db"), machine: "Alpha")
         let interval = DateInterval(start: base, end: base.addingTimeInterval(3600))
@@ -57,7 +55,7 @@ final class WorkdaySyncTests {
         ], kinds: [.commit], in: interval)
         try await store.saveWorkday(Workday(days: [.mon], from: "09:00", to: "17:00"))
 
-        let client = SyncClient(store: store, server: server.baseURL, token: "secret", session: fakeSession())
+        let client = server.client(store: store)
         let report = try await client.sync()
         #expect(report.pushed == 1)
         #expect(server.stored("evidence", "e1") != nil)

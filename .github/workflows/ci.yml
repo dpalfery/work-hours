@@ -1,13 +1,11 @@
 # CI — Swift build and tests on macOS, sync server tests on Linux,
-# plus free open-source security scans (gitleaks, Semgrep, Bandit).
-# No CodeQL: no license for it in this private repo. The scans below
-# are the pre-public gate; re-check them before flipping visibility.
+# workflow lint, dependency checks, and security scans.
+# CodeQL runs separately in codeql.yml.
 
 name: CI
 
 "on":
   push:
-
     branches: [main]
   pull_request:
     branches: [main]
@@ -21,10 +19,10 @@ permissions:
   contents: read
 
 jobs:
-  swift:
-    name: Swift build and test
+  swift-tests:
+    name: Swift build and tests
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -33,22 +31,52 @@ jobs:
         with:
           persist-credentials: false
 
-      # Tests/SyncClientTests/TestServer.swift spawns the sync server
-      # via `uv run python`, so uv must be present on the runner.
+      # Tests/SyncClientTests/TestServer.swift runs the sync server from
+      # this locked environment, so uv must be present on the runner.
       - name: Install uv
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.4.2
 
-      - name: Build
-        run: swift build
+      - name: Prepare the locked Python environment for sync tests
+        run: uv sync --locked --python 3.15.3
 
-      - name: Test
-        run: swift test
+      - name: Build Swift tests
+        run: swift build --build-tests --disable-xctest --force-resolved-versions
 
-      - name: Shell syntax
+      # Give execution a separate budget so a stalled test fails promptly even
+      # on a cold runner that spent several minutes compiling.
+      - name: Run Swift tests
+        timeout-minutes: 3
+        run: swift test --skip-build --disable-xctest --parallel --force-resolved-versions
+
+  swift-release:
+    name: Swift release build and packaging
+    runs-on: macos-26
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build both Swift release products
+        run: swift build -c release --force-resolved-versions
+
+      - name: Check packaging script syntax
+        shell: bash
         run: |
           for script in packaging/*.sh; do
-            zsh -n "$script"
+            /bin/zsh -n "$script"
           done
+
+      - name: Test release packaging
+        timeout-minutes: 3
+        run: /bin/zsh packaging/test-release.sh
+
+      - name: Test release installation
+        timeout-minutes: 3
+        run: /bin/zsh packaging/test-install-release.sh
 
   server:
     name: Server tests
@@ -139,38 +167,179 @@ jobs:
       - name: Scan
         run: uvx --from 'bandit==1.9.4' bandit server/hours_server.py -ll -q
 
+  lint:
+    name: Workflow lint (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        run: |
+          set -euo pipefail
+          version="1.7.12"
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          sha256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}" -o "$RUNNER_TEMP/$archive"
+          echo "${sha256}  $RUNNER_TEMP/${archive}" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Install zizmor
+        run: |
+          set -euo pipefail
+          version="1.34.0"
+          archive="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          sha256="00033f081cb32597a3b65c1eb127d463fa2ea3a568ff3f0c0a0b7eeb4c0fed50"
+          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/v${version}/${archive}" -o "$RUNNER_TEMP/$archive"
+          echo "${sha256}  $RUNNER_TEMP/${archive}" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" zizmor
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run actionlint
+        run: actionlint
+
+      - name: Run zizmor
+        run: zizmor --color never .github/workflows
+
+  dependencies:
+    name: Dependency security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Scan all locked Swift and Python packages
+        run: |
+          set -euo pipefail
+          scanner="$RUNNER_TEMP/osv-scanner"
+          curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 -o "$scanner"
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  $scanner" | sha256sum -c -
+          chmod +x "$scanner"
+          "$scanner" scan source -L Package.resolved -L uv.lock
+
+      - name: Review dependency changes including GitHub Actions
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+
+  scorecard-pr:
+    name: OpenSSF Scorecard (PR snapshot)
+    # Informational only: not in CI Summary and no score threshold. Runs on
+    # pull_request events only, against the PR head commit, without checkout.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Install Scorecard CLI
+        run: |
+          set -euo pipefail
+          version="5.7.0"
+          archive="scorecard_${version}_linux_amd64.tar.gz"
+          sha256="3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3"
+          bin_dir="$RUNNER_TEMP/scorecard-bin"
+          mkdir -p "$bin_dir"
+          curl -fsSL "https://github.com/ossf/scorecard/releases/download/v${version}/${archive}" -o "$RUNNER_TEMP/$archive"
+          echo "${sha256}  $RUNNER_TEMP/${archive}" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin_dir" scorecard
+          chmod +x "$bin_dir/scorecard"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+
+      - name: Scan pull request commit
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/scorecard-pr.json"
+          scorecard --repo="github.com/$GITHUB_REPOSITORY" --commit="$HEAD_SHA" --format=json > "$out"
+          jq -e --arg sha "$HEAD_SHA" '
+            .repo.commit == $sha and
+            (.score | type == "number") and
+            (.checks | type == "array" and length > 0) and
+            all(.checks[]; (.name | type == "string") and (.score | type == "number"))
+          ' "$out" > /dev/null
+          {
+            jq -r --arg sha "$HEAD_SHA" '
+              "## OpenSSF Scorecard (PR snapshot)",
+              "",
+              "Commit: `\($sha)`",
+              "Score: \(.score) / 10",
+              "Checks: \(.checks | length)",
+              "",
+              "| Check | Score |",
+              "|-------|------:|",
+              (.checks[] | "| \(.name) | \(.score) |"),
+              "",
+              "This snapshot runs the scorecard CLI with `--commit` against the pull request head commit. That evaluates only the commit/file-based subset of the full default-branch scan run by the Scorecard workflow on `main`, so scores are not directly comparable. Informational only: no score threshold is enforced."
+            ' "$out"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JSON results
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scorecard-pr-json
+          path: ${{ runner.temp }}/scorecard-pr.json
+          retention-days: 14
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
     needs:
-      - swift
+      - swift-tests
+      - swift-release
       - server
       - secrets
       - semgrep
       - bandit
+      - lint
+      - dependencies
     if: always()
     steps:
       - name: Evaluate gate results
         run: |
           set -euo pipefail
-          echo "## CI Results" > results.md
-          echo "" >> results.md
-          echo "| Job | Status |" >> results.md
-          echo "|-----|--------|" >> results.md
-          echo "| Swift build and test | ${{ needs.swift.result }} |" >> results.md
-          echo "| Server tests | ${{ needs.server.result }} |" >> results.md
-          echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |" >> results.md
-          echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |" >> results.md
-          echo "| Python scan (Bandit) | ${{ needs.bandit.result }} |" >> results.md
-          echo "" >> results.md
+          {
+            echo "## CI Results"
+            echo ""
+            echo "| Job | Status |"
+            echo "|-----|--------|"
+            echo "| Swift build and tests | ${{ needs.swift-tests.result }} |"
+            echo "| Swift release build and packaging | ${{ needs.swift-release.result }} |"
+            echo "| Server tests | ${{ needs.server.result }} |"
+            echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |"
+            echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |"
+            echo "| Python scan (Bandit) | ${{ needs.bandit.result }} |"
+            echo "| Workflow lint (actionlint, zizmor) | ${{ needs.lint.result }} |"
+            echo "| Dependency security | ${{ needs.dependencies.result }} |"
+            echo ""
+          } > results.md
 
           FAILED=false
           for result in \
-            "${{ needs.swift.result }}" \
+            "${{ needs.swift-tests.result }}" \
+            "${{ needs.swift-release.result }}" \
             "${{ needs.server.result }}" \
             "${{ needs.secrets.result }}" \
             "${{ needs.semgrep.result }}" \
-            "${{ needs.bandit.result }}"; do
+            "${{ needs.bandit.result }}" \
+            "${{ needs.lint.result }}" \
+            "${{ needs.dependencies.result }}"; do
             if [ "$result" != "success" ]; then
               FAILED=true
               break
@@ -178,16 +347,20 @@ jobs:
           done
 
           if [ "$FAILED" = "true" ]; then
-            echo "## Gate FAILED" >> results.md
-            echo "" >> results.md
-            echo "One or more required jobs failed or were cancelled." >> results.md
+            {
+              echo "## Gate FAILED"
+              echo ""
+              echo "One or more required jobs failed or were cancelled."
+            } >> results.md
             cat results.md
             exit 1
           fi
 
-          echo "## Gate PASSED" >> results.md
-          echo "" >> results.md
-          echo "All required checks passed." >> results.md
+          {
+            echo "## Gate PASSED"
+            echo ""
+            echo "All required checks passed."
+          } >> results.md
           cat results.md
 
       - name: Upload gate results

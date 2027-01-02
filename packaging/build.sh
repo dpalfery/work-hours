@@ -42,12 +42,24 @@ if ! security find-identity -v -p codesigning 2>/dev/null | grep -Fq -- "$SIGN_I
 fi
 
 print -- "Building WorkHoursApp and hoursctl (release)..."
-swift build -c release --product WorkHoursApp
-swift build -c release --product hoursctl
+swift build -c release --force-resolved-versions --product WorkHoursApp
+swift build -c release --force-resolved-versions --product hoursctl
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$(swift build -c release --force-resolved-versions --show-bin-path)"
 [[ -x "$BIN_DIR/WorkHoursApp" ]] || die "release binary not found at $BIN_DIR/WorkHoursApp"
 [[ -x "$BIN_DIR/hoursctl" ]] || die "release helper not found at $BIN_DIR/hoursctl"
+
+# SwiftPM keeps remote package checkouts under the scratch directory that
+# holds BIN_DIR; find it rather than assuming the default .build location.
+CHECKOUTS_DIR="${BIN_DIR:A}"
+while [[ "$CHECKOUTS_DIR" != "/" && ! -d "$CHECKOUTS_DIR/checkouts" ]]; do
+    CHECKOUTS_DIR="${CHECKOUTS_DIR:h}"
+done
+[[ -d "$CHECKOUTS_DIR/checkouts" ]] || die "SwiftPM checkouts directory not found above $BIN_DIR"
+PACKAGES=(swift-app-usage swift-sqlite-reader)
+for package in "${PACKAGES[@]}"; do
+    [[ -f "$CHECKOUTS_DIR/checkouts/$package/LICENSE" ]] || die "license not found for $package in $CHECKOUTS_DIR/checkouts/$package"
+done
 
 print -- "Drawing the app icon..."
 mkdir -p "$PACKAGING_BUILD"
@@ -64,6 +76,9 @@ cp "$BIN_DIR/hoursctl" "$APP/Contents/Helpers/hoursctl"
 chmod +x "$APP/Contents/Helpers/hoursctl"
 
 cp "$PACKAGING_BUILD/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+for package in "${PACKAGES[@]}"; do
+    cp "$CHECKOUTS_DIR/checkouts/$package/LICENSE" "$APP/Contents/Resources/$package-LICENSE.txt"
+done
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

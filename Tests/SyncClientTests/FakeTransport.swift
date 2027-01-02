@@ -1,5 +1,7 @@
 import Foundation
 import HoursStore
+@testable import SyncClient
+import Testing
 
 struct FakeLoggedRequest: Sendable {
     let method: String
@@ -18,35 +20,6 @@ struct FakeHTTPResponse: Sendable {
 enum FakeHandleResult: Sendable {
     case response(FakeHTTPResponse)
     case networkFailure
-}
-
-final class FakeRegistry: @unchecked Sendable {
-    static let shared = FakeRegistry()
-    private let lock = NSLock()
-    private var servers: [Int: FakeServer] = [:]
-    private var nextPort = 39_100
-
-    func makeServer(token: String) -> FakeServer {
-        lock.lock()
-        let port = nextPort
-        nextPort += 1
-        let server = FakeServer(port: port, token: token)
-        servers[port] = server
-        lock.unlock()
-        return server
-    }
-
-    func server(for port: Int) -> FakeServer? {
-        lock.lock()
-        defer { lock.unlock() }
-        return servers[port]
-    }
-
-    func remove(port: Int) {
-        lock.lock()
-        servers.removeValue(forKey: port)
-        lock.unlock()
-    }
 }
 
 final class FakeServer: @unchecked Sendable {
@@ -78,7 +51,6 @@ final class FakeServer: @unchecked Sendable {
         var error: String
     }
 
-    let port: Int
     let token: String
     private let lock = NSLock()
     private var storeID: String
@@ -88,17 +60,28 @@ final class FakeServer: @unchecked Sendable {
     private var requestNumber = 0
     private var networkFailures: Set<Int> = []
     private var forced: [FakeHTTPResponse] = []
-    private var redirectOnce: String?
     private var limitOverride: Int?
     private var rejectedTables: Set<String> = []
 
-    init(port: Int, token: String) {
-        self.port = port
+    init(token: String) {
         self.token = token
         self.storeID = "store-" + UUID().uuidString
     }
 
-    var baseURL: URL { URL(string: "http://127.0.0.1:\(port)")! }
+    func client(store: HoursStore, token: String? = nil,
+                address: URL = URL(string: "http://127.0.0.1")!) -> SyncClient {
+        SyncClient(store: store, server: address, token: token ?? self.token) { request, _ in
+            let url = try #require(request.url)
+            switch self.handle(request) {
+            case .networkFailure:
+                throw URLError(.cannotConnectToHost)
+            case .response(let response):
+                let http = try #require(HTTPURLResponse(url: url, statusCode: response.status,
+                                                        httpVersion: "HTTP/1.1", headerFields: response.headers))
+                return (response.body, http)
+            }
+        }
+    }
 
     private func key(_ table: String, _ id: String) -> String { table + "\u{1f}" + id }
 
@@ -111,7 +94,8 @@ final class FakeServer: @unchecked Sendable {
                          body: encode(ErrorOut(error: message)))
     }
 
-    func handle(_ request: URLRequest, body: Data) -> FakeHandleResult {
+    private func handle(_ request: URLRequest) -> FakeHandleResult {
+        let body = request.httpBody ?? Data()
         let url = request.url
         var query: [String: String] = [:]
         if let components = url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) {
@@ -130,22 +114,17 @@ final class FakeServer: @unchecked Sendable {
             lock.unlock()
             return .networkFailure
         }
-        if let target = redirectOnce {
-            redirectOnce = nil
-            lock.unlock()
-            return .response(FakeHTTPResponse(status: 302, headers: ["Location": target]))
-        }
         if !forced.isEmpty {
             let response = forced.removeFirst()
             lock.unlock()
             return .response(response)
         }
-        let result = process(request, body: body, url: url, logged: logged)
+        let result = process(logged)
         lock.unlock()
         return result
     }
 
-    private func process(_ request: URLRequest, body: Data, url: URL?, logged: FakeLoggedRequest) -> FakeHandleResult {
+    private func process(_ logged: FakeLoggedRequest) -> FakeHandleResult {
         let method = logged.method
         let path = logged.path
         if method == "GET", path.hasSuffix("/v1/health") {
@@ -169,7 +148,7 @@ final class FakeServer: @unchecked Sendable {
                                               body: encode(reply)))
         }
         if method == "POST", path.hasSuffix("/v1/push") {
-            guard let incoming = try? JSONDecoder().decode(PushIn.self, from: body) else {
+            guard let incoming = try? JSONDecoder().decode(PushIn.self, from: logged.body) else {
                 return .response(error(400, "invalid JSON"))
             }
             for (index, record) in incoming.records.enumerated() {
@@ -248,10 +227,6 @@ final class FakeServer: @unchecked Sendable {
         lock.lock(); forced.append(response); lock.unlock()
     }
 
-    func redirectOnce(to target: String) {
-        lock.lock(); redirectOnce = target; lock.unlock()
-    }
-
     func replaceStore(newID: String = "store-" + UUID().uuidString) {
         lock.lock()
         storeID = newID
@@ -294,60 +269,4 @@ final class FakeServer: @unchecked Sendable {
         for row in rows.values where row.record.table == table { ids.insert(row.record.id) }
         return ids
     }
-}
-
-final class FakeURLProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool {
-        guard let port = request.url?.port else { return false }
-        return FakeRegistry.shared.server(for: port) != nil
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        guard let port = request.url?.port, let server = FakeRegistry.shared.server(for: port) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
-        let body = RequestBody.read(request)
-        switch server.handle(request, body: body) {
-        case .networkFailure:
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-        case .response(let response):
-            guard let url = request.url,
-                  let http = HTTPURLResponse(url: url, statusCode: response.status,
-                                             httpVersion: "HTTP/1.1", headerFields: response.headers) else {
-                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                return
-            }
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
-            client?.urlProtocolDidFinishLoading(self)
-        }
-    }
-
-    override func stopLoading() {}
-}
-
-enum RequestBody {
-    static func read(_ request: URLRequest) -> Data {
-        if let body = request.httpBody { return body }
-        guard let stream = request.httpBodyStream else { return Data() }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
-        }
-        return data
-    }
-}
-
-func fakeSession() -> URLSession {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [FakeURLProtocol.self]
-    return URLSession(configuration: configuration)
 }

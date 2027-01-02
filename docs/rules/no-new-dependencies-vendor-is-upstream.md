@@ -1,17 +1,19 @@
 ---
 id: rules/no-new-dependencies-vendor-is-upstream
-title: No new dependencies; Vendor is upstream
+title: Dependency approval and updates
 doc-type: rule
 status: current
 owner: 'dave'
 last-reviewed: 2026-12-31
 ---
 
-# No new dependencies; Vendor is upstream
+# Dependency approval and updates
 
 Do not add a dependency — package, library or tool — without the owner's
-approval. Prefer the standard library and the vendored code already in
-the repository.
+approval. Prefer the standard library.
 
-`Vendor/` holds upstream packages. Never edit it; changes go upstream or
-are worked around in this repository's own code.
+Keep the two Swift packages pinned to exact upstream releases in `Package.swift`.
+When updating either package, run `swift package resolve`, review the changed
+revisions and licenses, and commit `Package.resolved` with the manifest.
+Upstream maintains the libraries. Work Hours tests its integrations with them.
+Send fixes upstream or work around them in Work Hours code.

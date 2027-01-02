@@ -56,19 +56,28 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecke
 }
 
 public struct SyncClient: Sendable {
+    // Tests can inspect the encoded request before URLSession turns large bodies into streams.
+    typealias Transport = @Sendable (URLRequest, URLSessionTaskDelegate) async throws -> (Data, URLResponse)
+
     private static let pageLimit = 2000
     private static let maxPushBytes = 7_900_000
 
     private let store: HoursStore
     private let server: URL
     private let token: String
-    private let session: URLSession
+    private let transport: Transport
 
     public init(store: HoursStore, server: URL, token: String, session: URLSession = .shared) {
+        self.init(store: store, server: server, token: token) { request, delegate in
+            try await session.data(for: request, delegate: delegate)
+        }
+    }
+
+    init(store: HoursStore, server: URL, token: String, transport: @escaping Transport) {
         self.store = store
         self.server = server
         self.token = token
-        self.session = session
+        self.transport = transport
     }
 
     public func sync() async throws -> SyncReport {
@@ -238,7 +247,7 @@ public struct SyncClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request, delegate: RedirectBlocker())
+            (data, response) = try await transport(request, RedirectBlocker())
         } catch {
             throw SyncError.unreachable
         }
