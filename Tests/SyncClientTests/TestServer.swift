@@ -17,7 +17,7 @@ final class RunningServer {
 
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-    init(token: String, tempDir: URL, name: String, redirectPull: Bool = false) async throws {
+    init(token: String, tempDir: URL, name: String, redirectRequestLog: URL? = nil) async throws {
         let dbPath = tempDir.appendingPathComponent("\(name).db").path
         let tokenFile = tempDir.appendingPathComponent("\(name).token")
         let readyFile = tempDir.appendingPathComponent("\(name).port")
@@ -39,7 +39,7 @@ final class RunningServer {
         // Prefer the synced Python when it matches the pin, without paying uv's launch cost on every test.
         process.currentDirectoryURL = testsDir
         let arguments = ["-c", Self.serverScript, dbPath, tokenFile.path, readyFile.path,
-                         replacementFile.path, redirectPull ? "redirect" : "sync"]
+                         replacementFile.path, redirectRequestLog?.path ?? ""]
         let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: arguments)
         process.executableURL = python.executableURL
         process.arguments = python.arguments
@@ -78,13 +78,15 @@ final class RunningServer {
                 pass
 
             def do_GET(self):
+                with open(redirect_log, "a", encoding="utf-8") as requests:
+                    print(self.path, file=requests)
                 if self.path == "/v1/health":
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(b'{"ok":true}')
                 else:
                     self.send_response(302)
-                    self.send_header("Location", "/v1/health")
+                    self.send_header("Location", f"http://localhost:{self.server.server_port}/v1/health")
                     self.end_headers()
 
         def stop(signum, frame):
@@ -115,9 +117,9 @@ final class RunningServer {
                     server.replacement_error = f"Test database replacement failed: {error}"
             return True
 
-        db_path, token_file, ready_file, replacement_file, mode = sys.argv[1:]
+        db_path, token_file, ready_file, replacement_file, redirect_log = sys.argv[1:]
         host = "127.0.0.1"
-        if mode == "redirect":
+        if redirect_log:
             server = HTTPServer((host, 0), RedirectHandler)
         else:
             server = make_server(host, 0, db_path, resolve_token(token_file=token_file), log_stream=sys.stdout)

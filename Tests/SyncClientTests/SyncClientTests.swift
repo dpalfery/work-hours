@@ -757,12 +757,18 @@ final class SyncClientTests {
     }
 
     @Test func testRedirectIsNotFollowed() async throws {
-        let server = try await RunningServer(token: "secret", tempDir: root, name: "redirect", redirectPull: true)
+        let requestLog = root.appendingPathComponent("redirect.requests")
+        let server = try await RunningServer(token: "secret", tempDir: root, name: "redirect",
+                                             redirectRequestLog: requestLog)
         defer { server.stop() }
 
         let store = try await memoryStore("Alpha")
         let client = SyncClient(store: store, server: server.url, token: "secret")
         await expectError(client, .rejected("HTTP 302"))
+
+        let requests = try String(contentsOf: requestLog, encoding: .utf8).split(separator: "\n")
+        #expect(requests.count == 1)
+        #expect(requests.first?.hasPrefix("/v1/pull?") == true)
     }
 
     @Test func testServerIgnoresStalePortFiles() async throws {
