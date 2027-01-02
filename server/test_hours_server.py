@@ -1073,6 +1073,8 @@ class HoursServerTests(unittest.TestCase):
             "POST", "/v1/push", body={"records": []}, token=wrong_token
         )
         self.assertEqual(status, 401)
+        self.assertIsInstance(wrong_token_reply, dict)
+        self.assertIsInstance(wrong_token_reply.get("error"), str)
         status, basic_reply = h.request(
             "POST",
             "/v1/push",
@@ -1081,6 +1083,8 @@ class HoursServerTests(unittest.TestCase):
             headers={"Authorization": "Basic " + basic_credential},
         )
         self.assertEqual(status, 401)
+        self.assertIsInstance(basic_reply, dict)
+        self.assertIsInstance(basic_reply.get("error"), str)
 
         status, pull_reply = h.request("GET", "/v1/pull?since=0&limit=5")
         self.assertEqual(status, 200)
