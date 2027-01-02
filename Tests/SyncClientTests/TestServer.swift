@@ -123,39 +123,60 @@ private final class RecordingProtocolBox: @unchecked Sendable {
 }
 
 /// Records request bodies, then forwards the request to the real local service.
-final class RecordingURLProtocol: URLProtocol {
+final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
+    private let loadQueue = DispatchQueue(label: "work-hours.recording-url-protocol")
+    private let stateLock = NSLock()
+    private var stopped = false
     private var forwardTask: URLSessionDataTask?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let body = RequestBody.read(request)
-        RecordingState.shared.record(body)
-        var forward = request
-        forward.httpBody = body
-        let box = RecordingProtocolBox()
-        box.value = self
-        let task = URLSession.shared.dataTask(with: forward) { data, response, error in
-            guard let self = box.value else { return }
-            if let error {
-                self.client?.urlProtocol(self, didFailWithError: error)
-                return
+        let request = request
+        loadQueue.async { [self] in
+            let body = RequestBody.read(request)
+            guard !isStopped else { return }
+            RecordingState.shared.record(body)
+            var forward = request
+            forward.httpBody = body
+            let box = RecordingProtocolBox()
+            box.value = self
+            let task = URLSession.shared.dataTask(with: forward) { data, response, error in
+                guard let self = box.value else { return }
+                if let error {
+                    self.client?.urlProtocol(self, didFailWithError: error)
+                    return
+                }
+                guard let response else {
+                    self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                if let data { self.client?.urlProtocol(self, didLoad: data) }
+                self.client?.urlProtocolDidFinishLoading(self)
             }
-            guard let response else {
-                self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                return
-            }
-            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            if let data { self.client?.urlProtocol(self, didLoad: data) }
-            self.client?.urlProtocolDidFinishLoading(self)
+            stateLock.lock()
+            let shouldStart = !stopped
+            if shouldStart { forwardTask = task }
+            stateLock.unlock()
+            if shouldStart { task.resume() }
         }
-        self.forwardTask = task
-        task.resume()
     }
 
     override func stopLoading() {
-        forwardTask?.cancel()
+        stateLock.lock()
+        stopped = true
+        let task = forwardTask
+        forwardTask = nil
+        stateLock.unlock()
+        task?.cancel()
+    }
+
+    private var isStopped: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return stopped
     }
 }
 

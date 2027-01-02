@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  swift-tests:
-    name: Swift build and tests
+  swift:
+    name: Swift build, test, and package
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -39,41 +39,52 @@ jobs:
       - name: Prepare the locked Python environment for sync tests
         run: uv sync --locked --python 3.15.3
 
-      - name: Build
-        run: swift build --force-resolved-versions
-
-      - name: Test
-        run: swift test --force-resolved-versions
-
-  swift-release:
-    name: Swift release and packaging
-    runs-on: macos-26
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Release build WorkHoursApp
-        run: swift build -c release --force-resolved-versions --product WorkHoursApp
-
-      - name: Release build hoursctl
-        run: swift build -c release --force-resolved-versions --product hoursctl
-
-      - name: Release packaging tests
-        run: /bin/zsh packaging/test-release.sh
-
-      - name: Install-release packaging tests
-        run: /bin/zsh packaging/test-install-release.sh
-
-      - name: Shell syntax
+      # Keep the independent workloads on one macOS runner. Separate jobs
+      # spend longer waiting for runners than they save, while concurrent
+      # SwiftPM builds need separate scratch directories to avoid its lock.
+      - name: Test, release builds, and packaging
+        shell: bash
         run: |
-          for script in packaging/*.sh; do
-            zsh -n "$script"
+          set -euo pipefail
+          logs="$RUNNER_TEMP/swift-ci"
+          mkdir -p "$logs"
+
+          (
+            set -euo pipefail
+            swift test --force-resolved-versions
+          ) > "$logs/test.log" 2>&1 &
+          test_pid=$!
+
+          (
+            set -euo pipefail
+            swift build -c release --scratch-path .build-release \
+              --force-resolved-versions --product WorkHoursApp
+            swift build -c release --scratch-path .build-release \
+              --force-resolved-versions --product hoursctl
+          ) > "$logs/release.log" 2>&1 &
+          release_pid=$!
+
+          (
+            set -euo pipefail
+            /bin/zsh packaging/test-release.sh
+            /bin/zsh packaging/test-install-release.sh
+            for script in packaging/*.sh; do
+              zsh -n "$script"
+            done
+          ) > "$logs/packaging.log" 2>&1 &
+          packaging_pid=$!
+
+          status=0
+          wait "$test_pid" || status=1
+          wait "$release_pid" || status=1
+          wait "$packaging_pid" || status=1
+
+          for name in test release packaging; do
+            echo "::group::Swift CI - $name"
+            cat "$logs/$name.log"
+            echo "::endgroup::"
           done
+          exit "$status"
 
   server:
     name: Server tests
@@ -298,8 +309,7 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     needs:
-      - swift-tests
-      - swift-release
+      - swift
       - server
       - secrets
       - semgrep
@@ -316,8 +326,7 @@ jobs:
             echo ""
             echo "| Job | Status |"
             echo "|-----|--------|"
-            echo "| Swift build and tests | ${{ needs.swift-tests.result }} |"
-            echo "| Swift release and packaging | ${{ needs.swift-release.result }} |"
+            echo "| Swift build, test, and package | ${{ needs.swift.result }} |"
             echo "| Server tests | ${{ needs.server.result }} |"
             echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |"
             echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |"
@@ -329,8 +338,7 @@ jobs:
 
           FAILED=false
           for result in \
-            "${{ needs.swift-tests.result }}" \
-            "${{ needs.swift-release.result }}" \
+            "${{ needs.swift.result }}" \
             "${{ needs.server.result }}" \
             "${{ needs.secrets.result }}" \
             "${{ needs.semgrep.result }}" \
