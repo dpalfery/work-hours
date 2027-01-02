@@ -22,6 +22,13 @@ final class RunningServer {
         let tokenFile = tempDir.appendingPathComponent("\(name).token")
         let readyFile = tempDir.appendingPathComponent("\(name).port")
         let replacementFile = tempDir.appendingPathComponent("\(name).replacement")
+        for file in [readyFile, readyFile.deletingPathExtension().appendingPathExtension("tmp")] {
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch CocoaError.fileNoSuchFile {
+                // The first launch has no stale port files.
+            }
+        }
         try Data(token.utf8).write(to: tokenFile)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenFile.path)
 

@@ -757,6 +757,17 @@ final class SyncClientTests {
         await expectError(client, .rejected("HTTP 302"))
     }
 
+    @Test func testServerIgnoresStalePortFiles() async throws {
+        try "0".write(to: root.appendingPathComponent("restart.port"), atomically: true, encoding: .utf8)
+        try "0".write(to: root.appendingPathComponent("restart.tmp"), atomically: true, encoding: .utf8)
+
+        let server = try await RunningServer(token: "secret", tempDir: root, name: "restart")
+        defer { server.stop() }
+
+        let (_, response) = try await URLSession.shared.data(from: server.url.appendingPathComponent("v1/health"))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
     @Test func testServerUsesVenvOnlyWhenPythonMatchesPin() throws {
         let testsDir = root.appendingPathComponent("python-pin", isDirectory: true)
         let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
