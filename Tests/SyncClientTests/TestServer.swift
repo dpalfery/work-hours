@@ -1,6 +1,7 @@
 import Foundation
 import HoursStore
 @testable import SyncClient
+import Testing
 
 final class RunningServer {
     struct PythonInvocation {
@@ -9,6 +10,7 @@ final class RunningServer {
     }
 
     private let process: Process
+    private let exited: DispatchSemaphore
     private let port: Int
     let dbPath: String
     private let replacementFile: URL
@@ -26,6 +28,7 @@ final class RunningServer {
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let process = Process()
+        let exited = Self.observeExit(of: process)
         // Prefer the synced Python when it matches the pin, without paying uv's launch cost on every test.
         process.currentDirectoryURL = testsDir
         let arguments = ["-c", Self.serverScript, dbPath, tokenFile.path, readyFile.path,
@@ -39,10 +42,11 @@ final class RunningServer {
         do {
             self.port = try await Self.waitForPort(of: process, in: readyFile)
         } catch {
-            Self.stop(process)
+            Self.stop(process, exited: exited)
             throw error
         }
         self.process = process
+        self.exited = exited
         self.dbPath = dbPath
         self.replacementFile = replacementFile
     }
@@ -125,6 +129,7 @@ final class RunningServer {
 
     private static func pythonVersion(at executable: URL) -> String? {
         let process = Process()
+        let exited = observeExit(of: process)
         let output = Pipe()
         process.executableURL = executable
         process.arguments = ["--version"]
@@ -135,9 +140,12 @@ final class RunningServer {
         } catch {
             return nil
         }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        guard exited.wait(timeout: .now() + .seconds(5)) == .success else {
+            stop(process, exited: exited)
+            return nil
+        }
         guard process.terminationStatus == 0 else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
         let text = String(decoding: data, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasPrefix("Python ") else { return nil }
@@ -163,14 +171,24 @@ final class RunningServer {
                       userInfo: [NSLocalizedDescriptionKey: "\(readyFile.lastPathComponent) server did not bind within 15 seconds"])
     }
 
-    private static func stop(_ process: Process) {
+    // Foundation's waitUntilExit spins a thread's run loop and can get stuck
+    // when several Swift Testing tasks reap their subprocesses concurrently.
+    private static func observeExit(of process: Process) -> DispatchSemaphore {
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        return exited
+    }
+
+    private static func stop(_ process: Process, exited: DispatchSemaphore) {
         guard process.isRunning else { return }
         process.terminate()
-        process.waitUntilExit()
+        if exited.wait(timeout: .now() + .seconds(2)) == .timedOut, process.isRunning {
+            Issue.record("Sync test subprocess \(process.processIdentifier) did not exit after SIGTERM")
+        }
     }
 
     func stop() {
-        Self.stop(process)
+        Self.stop(process, exited: exited)
     }
 
     deinit {
