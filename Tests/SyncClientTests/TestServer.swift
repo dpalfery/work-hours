@@ -27,6 +27,11 @@ func freeLocalPort() throws -> Int {
 }
 
 final class RunningServer {
+    struct PythonInvocation {
+        let executableURL: URL
+        let arguments: [String]
+    }
+
     let process: Process
     let port: Int
     let dbPath: String
@@ -49,26 +54,61 @@ final class RunningServer {
             .deletingLastPathComponent().deletingLastPathComponent()
         let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
-        // Run the server under the uv-managed Python (3.15.3+, pinned in
+        // Run the server under the uv-managed Python (pinned in
         // .python-version), not the macOS Command Line Tools Python 3.9.6,
-        // which is end of life. Prefer the synced environment directly so
-        // every test does not pay uv's launch and environment-check cost.
+        // which is end of life. Prefer a synced environment that matches the
+        // pin so every test does not pay uv's launch cost; otherwise let uv
+        // re-sync the environment.
         process.currentDirectoryURL = testsDir
         let serverArguments = [serverPath, "--db", dbPath,
                                "--host", "127.0.0.1", "--port", String(port),
                                "--token-file", tokenPath]
-        let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
-        if FileManager.default.isExecutableFile(atPath: venvPython.path) {
-            process.executableURL = venvPython
-            process.arguments = serverArguments
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["uv", "run", "python"] + serverArguments
-        }
+        let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: serverArguments)
+        process.executableURL = python.executableURL
+        process.arguments = python.arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
         self.process = process
+    }
+
+    static func pythonInvocation(testsDir: URL, serverArguments: [String]) -> PythonInvocation {
+        let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
+        if FileManager.default.isExecutableFile(atPath: venvPython.path),
+           let pinnedVersion = pinnedPythonVersion(in: testsDir),
+           pythonVersion(at: venvPython) == pinnedVersion {
+            return PythonInvocation(executableURL: venvPython, arguments: serverArguments)
+        }
+        return PythonInvocation(executableURL: URL(fileURLWithPath: "/usr/bin/env"),
+                                arguments: ["uv", "run", "python"] + serverArguments)
+    }
+
+    private static func pinnedPythonVersion(in testsDir: URL) -> String? {
+        let url = testsDir.appendingPathComponent(".python-version")
+        guard let contents = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let version = contents.trimmingCharacters(in: .whitespacesAndNewlines)
+        return version.isEmpty ? nil : version
+    }
+
+    private static func pythonVersion(at executable: URL) -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = executable
+        process.arguments = ["--version"]
+        process.standardOutput = output
+        process.standardError = output
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("Python ") else { return nil }
+        return String(text.dropFirst("Python ".count))
     }
 
     func waitUntilReady() async throws {

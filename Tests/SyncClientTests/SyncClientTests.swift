@@ -840,6 +840,36 @@ final class SyncClientTests {
         #expect(fakeClient.callbackCount == 0)
         #expect(recordingClient.callbackCount == 0)
     }
+
+    @Test func testServerUsesVenvOnlyWhenPythonMatchesPin() throws {
+        let testsDir = root.appendingPathComponent("python-pin", isDirectory: true)
+        let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
+        try FileManager.default.createDirectory(at: venvPython.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try "3.15.3\n".write(to: testsDir.appendingPathComponent(".python-version"),
+                             atomically: true, encoding: .utf8)
+        let serverArguments = ["server/hours_server.py", "--port", "1234"]
+
+        func installPython(reporting version: String) throws {
+            try "#!/bin/sh\nprintf '%s\\n' 'Python \(version)'\n".write(
+                to: venvPython, atomically: true, encoding: .utf8
+            )
+            try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                  ofItemAtPath: venvPython.path)
+        }
+
+        try installPython(reporting: "3.15.2")
+        let stale = RunningServer.pythonInvocation(testsDir: testsDir,
+                                                   serverArguments: serverArguments)
+        #expect(stale.executableURL.path == "/usr/bin/env")
+        #expect(stale.arguments == ["uv", "run", "python"] + serverArguments)
+
+        try installPython(reporting: "3.15.3")
+        let current = RunningServer.pythonInvocation(testsDir: testsDir,
+                                                     serverArguments: serverArguments)
+        #expect(current.executableURL == venvPython)
+        #expect(current.arguments == serverArguments)
+    }
 }
 
 private func isoString(_ date: Date) -> String {
