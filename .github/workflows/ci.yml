@@ -59,24 +59,26 @@ jobs:
 
           (
             set -euo pipefail
-            {
+            (
+              set -euo pipefail
               swift build -c release --scratch-path .build-release \
                 --force-resolved-versions --product WorkHoursApp
               swift build -c release --scratch-path .build-release \
                 --force-resolved-versions --product hoursctl
-            } 2>&1 | tee "$logs/release.log"
+            ) 2>&1 | tee "$logs/release.log"
           ) &
           release_pid=$!
 
           (
             set -euo pipefail
-            {
+            (
+              set -euo pipefail
               /bin/zsh packaging/test-release.sh
               /bin/zsh packaging/test-install-release.sh
               for script in packaging/*.sh; do
                 zsh -n "$script"
               done
-            } 2>&1 | tee "$logs/packaging.log"
+            ) 2>&1 | tee "$logs/packaging.log"
           ) &
           packaging_pid=$!
 
