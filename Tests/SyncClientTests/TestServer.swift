@@ -12,7 +12,7 @@ final class RunningServer {
     private let process: Process
     private let exited: DispatchSemaphore
     private let port: Int
-    let dbPath: String
+    let initialDatabasePath: String
     private let replacementFile: URL
 
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
@@ -54,7 +54,7 @@ final class RunningServer {
         }
         self.process = process
         self.exited = exited
-        self.dbPath = dbPath
+        self.initialDatabasePath = dbPath
         self.replacementFile = replacementFile
     }
 
@@ -71,7 +71,7 @@ final class RunningServer {
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from pathlib import Path
 
-        from server.hours_server import Store, make_server, resolve_token
+        from server.hours_server import HoursHandler, Store, make_server, resolve_token
 
         class RedirectHandler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -87,13 +87,29 @@ final class RunningServer {
         def stop(signum, frame):
             raise KeyboardInterrupt
 
+        class ReplacementAwareHandler(HoursHandler):
+            def _dispatch(self, method):
+                if self.server.replacement_error is not None:
+                    self._respond(500, {"error": self.server.replacement_error}, self.path)
+                    return
+                super()._dispatch(method)
+
         def check_for_replacement(request, client_address):
             # The test publishes this file between syncs, when no client is using the store.
             if replacement.exists():
-                fresh_store = Store(replacement.read_text(encoding="utf-8"))
-                server.store.close()
-                server.store = fresh_store
-                replacement.unlink()
+                try:
+                    path = replacement.read_text(encoding="utf-8")
+                    replacement.unlink(missing_ok=True)
+                    fresh_store = Store(path)
+                    try:
+                        server.store.close()
+                    except Exception:
+                        fresh_store.close()
+                        raise
+                    server.store = fresh_store
+                    server.replacement_error = None
+                except Exception as error:
+                    server.replacement_error = f"Test database replacement failed: {error}"
             return True
 
         db_path, token_file, ready_file, replacement_file, mode = sys.argv[1:]
@@ -103,6 +119,8 @@ final class RunningServer {
         else:
             server = make_server(host, 0, db_path, resolve_token(token_file=token_file))
             replacement = Path(replacement_file)
+            server.RequestHandlerClass = ReplacementAwareHandler
+            server.replacement_error = None
             server.verify_request = check_for_replacement
         signal.signal(signal.SIGTERM, stop)
         with server:

@@ -668,6 +668,14 @@ final class SyncClientTests {
         let wrong = SyncClient(store: storeA, server: serverURL, token: "wrong-token")
         await expectError(wrong, .unauthorized)
 
+        try server.replaceDatabase(at: root)
+        do {
+            _ = try await clientA.sync()
+            Issue.record("Expected the directory to be rejected as a database path")
+        } catch SyncError.rejected(let message) {
+            #expect(message.hasPrefix("Test database replacement failed:"))
+        }
+
         // Replace the service database: the store ID changes and the client starts over.
         recording.clear()
         try server.replaceDatabase(at: root.appendingPathComponent("hours-replaced.db"))
@@ -744,7 +752,7 @@ final class SyncClientTests {
         #expect(Set(localItems) == Set(items))
         #expect(Set(peerItems) == Set(items.map(\.forSync)))
         #expect(peerItems.allSatisfy { $0.localDetail == nil })
-        try checkDatabasePrivacy(path: server.dbPath, canaries: canaries, requireWAL: true)
+        try checkDatabasePrivacy(path: server.initialDatabasePath, canaries: canaries, requireWAL: true)
         try checkDatabasePrivacy(path: root.appendingPathComponent("peer.db").path, canaries: canaries)
     }
 
