@@ -49,29 +49,35 @@ jobs:
           logs="$RUNNER_TEMP/swift-ci"
           mkdir -p "$logs"
 
+          # Each pipeline is a background subshell so waiting on its PID returns
+          # the workload status under pipefail instead of tee's status.
           (
             set -euo pipefail
-            swift test --force-resolved-versions
-          ) 2>&1 | tee "$logs/test.log" &
+            swift test --force-resolved-versions 2>&1 | tee "$logs/test.log"
+          ) &
           test_pid=$!
 
           (
             set -euo pipefail
-            swift build -c release --scratch-path .build-release \
-              --force-resolved-versions --product WorkHoursApp
-            swift build -c release --scratch-path .build-release \
-              --force-resolved-versions --product hoursctl
-          ) 2>&1 | tee "$logs/release.log" &
+            {
+              swift build -c release --scratch-path .build-release \
+                --force-resolved-versions --product WorkHoursApp
+              swift build -c release --scratch-path .build-release \
+                --force-resolved-versions --product hoursctl
+            } 2>&1 | tee "$logs/release.log"
+          ) &
           release_pid=$!
 
           (
             set -euo pipefail
-            /bin/zsh packaging/test-release.sh
-            /bin/zsh packaging/test-install-release.sh
-            for script in packaging/*.sh; do
-              zsh -n "$script"
-            done
-          ) 2>&1 | tee "$logs/packaging.log" &
+            {
+              /bin/zsh packaging/test-release.sh
+              /bin/zsh packaging/test-install-release.sh
+              for script in packaging/*.sh; do
+                zsh -n "$script"
+              done
+            } 2>&1 | tee "$logs/packaging.log"
+          ) &
           packaging_pid=$!
 
           status=0
