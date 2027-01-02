@@ -772,9 +772,10 @@ final class SyncClientTests {
         #expect(requests.first?.hasPrefix("/v1/pull?") == true)
     }
 
-    @Test func testServerIgnoresStalePortFiles() async throws {
+    @Test func testServerIgnoresStaleStartupFiles() async throws {
         try "0".write(to: root.appendingPathComponent("restart.port"), atomically: true, encoding: .utf8)
         try "0".write(to: root.appendingPathComponent("restart.tmp"), atomically: true, encoding: .utf8)
+        try root.path.write(to: root.appendingPathComponent("restart.replacement"), atomically: true, encoding: .utf8)
 
         let server = try await RunningServer(token: "secret", tempDir: root, name: "restart")
         defer { server.stop() }
