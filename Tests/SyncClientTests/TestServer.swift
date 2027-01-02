@@ -5,7 +5,7 @@ import HoursStore
 import Testing
 
 final class RunningServer {
-    struct PythonInvocation {
+    struct PythonInvocation: Sendable {
         let executableURL: URL
         let arguments: [String]
     }
@@ -17,6 +17,14 @@ final class RunningServer {
     private let replacementFile: URL
 
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
+
+    private static let repositoryRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    // Share the version probe across parallel fixtures so they do not each block a test worker.
+    private static let fixturePython = Task.detached {
+        RunningServer.pythonInvocation(testsDir: RunningServer.repositoryRoot, serverArguments: [])
+    }
 
     init(token: String, tempDir: URL, name: String, redirectRequestLog: URL? = nil) async throws {
         let dbPath = tempDir.appendingPathComponent("\(name).db").path
@@ -34,17 +42,14 @@ final class RunningServer {
         try Data(token.utf8).write(to: tokenFile)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenFile.path)
 
-        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        let python = await Self.fixturePython.value
         let process = Process()
         let exited = Self.observeExit(of: process)
-        // Prefer the synced Python when it matches the pin, without paying uv's launch cost on every test.
-        process.currentDirectoryURL = testsDir
+        process.currentDirectoryURL = Self.repositoryRoot
         let arguments = ["-c", Self.serverScript, dbPath, tokenFile.path, readyFile.path,
                          replacementFile.path, redirectRequestLog?.path ?? ""]
-        let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: arguments)
         process.executableURL = python.executableURL
-        process.arguments = python.arguments
+        process.arguments = python.arguments + arguments
         process.standardOutput = FileHandle.nullDevice
         try process.run()
 
@@ -185,11 +190,12 @@ final class RunningServer {
         return String(text.dropFirst("Python ".count))
     }
 
-    private static func waitForPort(of process: Process, in readyFile: URL) async throws -> Int {
-        // The first `uv run` on a cold checkout may build the venv.
+    static func waitForPort(of process: Process, in readyFile: URL,
+                            timeout: Duration = .seconds(30)) async throws -> Int {
+        // Allow for runner load or a first `uv run` building the venv on a cold checkout.
         let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(15)
-        while clock.now < deadline {
+        let deadline = clock.now + timeout
+        while true {
             try Task.checkCancellation()
             if !process.isRunning {
                 throw NSError(domain: "test", code: Int(process.terminationStatus),
@@ -198,10 +204,13 @@ final class RunningServer {
             if let text = try? String(contentsOf: readyFile, encoding: .utf8), let port = Int(text) {
                 return port
             }
-            try await Task.sleep(for: .milliseconds(20))
+            // A suspended test may resume after the deadline with a port already published.
+            guard clock.now < deadline else {
+                throw NSError(domain: "test", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: "\(readyFile.lastPathComponent) server did not publish a port within \(timeout)"])
+            }
+            try await Task.sleep(until: min(clock.now + .milliseconds(20), deadline), clock: clock)
         }
-        throw NSError(domain: "test", code: 4,
-                      userInfo: [NSLocalizedDescriptionKey: "\(readyFile.lastPathComponent) server did not bind within 15 seconds"])
     }
 
     // Foundation's waitUntilExit spins a thread's run loop and can get stuck

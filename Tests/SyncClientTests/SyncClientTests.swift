@@ -784,6 +784,19 @@ final class SyncClientTests {
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
     }
 
+    @Test func testServerChecksPublishedPortAtReadinessDeadline() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["10"]
+        try process.run()
+        defer { process.terminate() }
+
+        let readyFile = root.appendingPathComponent("deadline.port")
+        try "12345".write(to: readyFile, atomically: true, encoding: .utf8)
+        let port = try await RunningServer.waitForPort(of: process, in: readyFile, timeout: .zero)
+        #expect(port == 12345)
+    }
+
     @Test func testServerUsesVenvOnlyWhenPythonMatchesPin() throws {
         let testsDir = root.appendingPathComponent("python-pin", isDirectory: true)
         let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
