@@ -52,7 +52,7 @@ jobs:
           (
             set -euo pipefail
             swift test --force-resolved-versions
-          ) > "$logs/test.log" 2>&1 &
+          ) 2>&1 | tee "$logs/test.log" &
           test_pid=$!
 
           (
@@ -61,7 +61,7 @@ jobs:
               --force-resolved-versions --product WorkHoursApp
             swift build -c release --scratch-path .build-release \
               --force-resolved-versions --product hoursctl
-          ) > "$logs/release.log" 2>&1 &
+          ) 2>&1 | tee "$logs/release.log" &
           release_pid=$!
 
           (
@@ -71,7 +71,7 @@ jobs:
             for script in packaging/*.sh; do
               zsh -n "$script"
             done
-          ) > "$logs/packaging.log" 2>&1 &
+          ) 2>&1 | tee "$logs/packaging.log" &
           packaging_pid=$!
 
           status=0
@@ -79,11 +79,6 @@ jobs:
           wait "$release_pid" || status=1
           wait "$packaging_pid" || status=1
 
-          for name in test release packaging; do
-            echo "::group::Swift CI - $name"
-            cat "$logs/$name.log"
-            echo "::endgroup::"
-          done
           exit "$status"
 
   server:
