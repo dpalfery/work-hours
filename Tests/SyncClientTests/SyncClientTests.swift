@@ -21,6 +21,30 @@ private final class MemoryTokenStore: TokenStore, @unchecked Sendable {
     }
 }
 
+private final class RecordingProtocolClient: NSObject, URLProtocolClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var callbackCount: Int {
+        lock.lock(); defer { lock.unlock() }; return count
+    }
+
+    private func record() {
+        lock.lock(); count += 1; lock.unlock()
+    }
+
+    func urlProtocol(_ protocol: URLProtocol, wasRedirectedTo request: URLRequest,
+                     redirectResponse: URLResponse) { record() }
+    func urlProtocol(_ protocol: URLProtocol, cachedResponseIsValid cachedResponse: CachedURLResponse) { record() }
+    func urlProtocol(_ protocol: URLProtocol, didReceive response: URLResponse,
+                     cacheStoragePolicy policy: URLCache.StoragePolicy) { record() }
+    func urlProtocol(_ protocol: URLProtocol, didLoad data: Data) { record() }
+    func urlProtocolDidFinishLoading(_ protocol: URLProtocol) { record() }
+    func urlProtocol(_ protocol: URLProtocol, didFailWithError error: Error) { record() }
+    func urlProtocol(_ protocol: URLProtocol, didReceive challenge: URLAuthenticationChallenge) { record() }
+    func urlProtocol(_ protocol: URLProtocol, didCancel challenge: URLAuthenticationChallenge) { record() }
+}
+
 @Suite(.serialized)
 final class SyncClientTests {
     private var root: URL!
@@ -789,6 +813,32 @@ final class SyncClientTests {
         #expect(peerItems.allSatisfy { $0.localDetail == nil })
         try checkDatabasePrivacy(path: server.dbPath, canaries: canaries, requireWAL: true)
         try checkDatabasePrivacy(path: root.appendingPathComponent("peer.db").path, canaries: canaries)
+    }
+
+    @Test func testProtocolsDropClientCallbacksAfterStopLoading() async throws {
+        let fakeClient = RecordingProtocolClient()
+        let fakeServer = FakeRegistry.shared.makeServer(token: "secret")
+        defer { FakeRegistry.shared.remove(port: fakeServer.port) }
+        let fake = FakeURLProtocol(
+            request: URLRequest(url: fakeServer.baseURL.appendingPathComponent("v1/health")),
+            cachedResponse: nil,
+            client: fakeClient
+        )
+        fake.onBeforeHandle = { [weak fake] in fake?.stopLoading() }
+        fake.startLoading()
+
+        let recordingClient = RecordingProtocolClient()
+        let recording = RecordingURLProtocol(
+            request: URLRequest(url: URL(string: "http://127.0.0.1:1/")!),
+            cachedResponse: nil,
+            client: recordingClient
+        )
+        recording.onForwardStarted = { [weak recording] in recording?.stopLoading() }
+        recording.startLoading()
+
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(fakeClient.callbackCount == 0)
+        #expect(recordingClient.callbackCount == 0)
     }
 }
 

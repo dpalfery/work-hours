@@ -128,6 +128,8 @@ final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
     private let stateLock = NSLock()
     private var stopped = false
     private var forwardTask: URLSessionDataTask?
+    /// Test seam invoked once the forwarded request has started.
+    var onForwardStarted: (@Sendable () -> Void)?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -144,24 +146,34 @@ final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
             box.value = self
             let task = URLSession.shared.dataTask(with: forward) { data, response, error in
                 guard let self = box.value else { return }
-                if let error {
-                    self.client?.urlProtocol(self, didFailWithError: error)
-                    return
-                }
-                guard let response else {
-                    self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                    return
-                }
-                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                if let data { self.client?.urlProtocol(self, didLoad: data) }
-                self.client?.urlProtocolDidFinishLoading(self)
+                self.deliver(data: data, response: response, error: error)
             }
             stateLock.lock()
             let shouldStart = !stopped
             if shouldStart { forwardTask = task }
             stateLock.unlock()
-            if shouldStart { task.resume() }
+            if shouldStart {
+                task.resume()
+                onForwardStarted?()
+            }
         }
+    }
+
+    private func deliver(data: Data?, response: URLResponse?, error: Error?) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !stopped, let client else { return }
+        if let error {
+            client.urlProtocol(self, didFailWithError: error)
+            return
+        }
+        guard let response else {
+            client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if let data { client.urlProtocol(self, didLoad: data) }
+        client.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {

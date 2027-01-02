@@ -300,6 +300,8 @@ final class FakeURLProtocol: URLProtocol, @unchecked Sendable {
     private let loadQueue = DispatchQueue(label: "work-hours.fake-url-protocol")
     private let stateLock = NSLock()
     private var stopped = false
+    /// Test seam between the early stop check and response handling.
+    var onBeforeHandle: (@Sendable () -> Void)?
 
     override class func canInit(with request: URLRequest) -> Bool {
         guard let port = request.url?.port else { return false }
@@ -320,20 +322,28 @@ final class FakeURLProtocol: URLProtocol, @unchecked Sendable {
         loadQueue.async { [self] in
             let body = RequestBody.read(request)
             guard !isStopped else { return }
-            switch server.handle(request, body: body) {
-            case .networkFailure:
-                client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            case .response(let response):
-                guard let url = request.url,
-                      let http = HTTPURLResponse(url: url, statusCode: response.status,
-                                                 httpVersion: "HTTP/1.1", headerFields: response.headers) else {
-                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                    return
-                }
-                client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-                if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
-                client?.urlProtocolDidFinishLoading(self)
+            onBeforeHandle?()
+            deliver(server.handle(request, body: body), for: request)
+        }
+    }
+
+    private func deliver(_ result: FakeHandleResult, for request: URLRequest) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !stopped, let client else { return }
+        switch result {
+        case .networkFailure:
+            client.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+        case .response(let response):
+            guard let url = request.url,
+                  let http = HTTPURLResponse(url: url, statusCode: response.status,
+                                             httpVersion: "HTTP/1.1", headerFields: response.headers) else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
             }
+            client.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+            if !response.body.isEmpty { client.urlProtocol(self, didLoad: response.body) }
+            client.urlProtocolDidFinishLoading(self)
         }
     }
 
