@@ -74,6 +74,9 @@ final class RunningServer {
         from server.hours_server import HoursHandler, Store, make_server, resolve_token
 
         class RedirectHandler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
             def do_GET(self):
                 if self.path == "/v1/health":
                     self.send_response(200)
@@ -117,7 +120,7 @@ final class RunningServer {
         if mode == "redirect":
             server = HTTPServer((host, 0), RedirectHandler)
         else:
-            server = make_server(host, 0, db_path, resolve_token(token_file=token_file))
+            server = make_server(host, 0, db_path, resolve_token(token_file=token_file), log_stream=sys.stdout)
             replacement = Path(replacement_file)
             server.RequestHandlerClass = ReplacementAwareHandler
             server.replacement_error = None
