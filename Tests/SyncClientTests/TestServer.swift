@@ -1,30 +1,6 @@
-import Darwin
 import Foundation
-
-func freeLocalPort() throws -> Int {
-    let fd = socket(AF_INET, SOCK_STREAM, 0)
-    guard fd >= 0 else { throw NSError(domain: "test", code: 1) }
-    defer { close(fd) }
-    var address = sockaddr_in()
-    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-    address.sin_family = sa_family_t(AF_INET)
-    address.sin_port = 0
-    address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
-    let bound = withUnsafePointer(to: &address) { pointer in
-        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sock in
-            bind(fd, sock, socklen_t(MemoryLayout<sockaddr_in>.size))
-        }
-    }
-    guard bound == 0 else { throw NSError(domain: "test", code: 2) }
-    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let named = withUnsafeMutablePointer(to: &address) { pointer in
-        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sock in
-            getsockname(fd, sock, &length)
-        }
-    }
-    guard named == 0 else { throw NSError(domain: "test", code: 3) }
-    return Int(UInt16(bigEndian: address.sin_port))
-}
+import HoursStore
+@testable import SyncClient
 
 final class RunningServer {
     struct PythonInvocation {
@@ -32,45 +8,83 @@ final class RunningServer {
         let arguments: [String]
     }
 
-    let process: Process
+    private let process: Process
     let port: Int
     let dbPath: String
-    let tokenPath: String
-    let token: String
 
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-    init(port: Int, token: String, tempDir: URL, name: String) throws {
-        self.port = port
-        self.token = token
+    init(token: String, tempDir: URL, name: String, port: Int = 0, redirectPull: Bool = false) async throws {
         let dbPath = tempDir.appendingPathComponent("\(name).db").path
-        let tokenPath = tempDir.appendingPathComponent("\(name).token").path
-        self.dbPath = dbPath
-        self.tokenPath = tokenPath
-        try Data(token.utf8).write(to: URL(fileURLWithPath: tokenPath))
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenPath)
+        let tokenFile = tempDir.appendingPathComponent("\(name).token")
+        let readyFile = tempDir.appendingPathComponent("\(name).port")
+        try Data(token.utf8).write(to: tokenFile)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenFile.path)
 
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let serverPath = testsDir.appendingPathComponent("server/hours_server.py").path
         let process = Process()
-        // Run the server under the uv-managed Python (pinned in
-        // .python-version), not the macOS Command Line Tools Python 3.9.6,
-        // which is end of life. Prefer a synced environment that matches the
-        // pin so every test does not pay uv's launch cost; otherwise let uv
-        // re-sync the environment.
+        // Prefer the synced Python when it matches the pin, without paying uv's launch cost on every test.
         process.currentDirectoryURL = testsDir
-        let serverArguments = [serverPath, "--db", dbPath,
-                               "--host", "127.0.0.1", "--port", String(port),
-                               "--token-file", tokenPath]
-        let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: serverArguments)
+        let arguments = ["-c", Self.serverScript, dbPath, tokenFile.path, readyFile.path,
+                         String(port), redirectPull ? "redirect" : "sync"]
+        let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: arguments)
         process.executableURL = python.executableURL
         process.arguments = python.arguments
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
         try process.run()
+
+        do {
+            self.port = try await Self.waitForPort(of: process, in: readyFile)
+        } catch {
+            Self.stop(process)
+            throw error
+        }
         self.process = process
+        self.dbPath = dbPath
     }
+
+    // Let the OS bind a unique port before publishing it. Checking for an
+    // available port in Swift and then releasing it would race other tests.
+    private static let serverScript = """
+        import signal
+        import sys
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from pathlib import Path
+
+        from server.hours_server import make_server, resolve_token
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/v1/health":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":true}')
+                else:
+                    self.send_response(302)
+                    self.send_header("Location", "/v1/health")
+                    self.end_headers()
+
+        def stop(signum, frame):
+            raise KeyboardInterrupt
+
+        db_path, token_file, ready_file, port, mode = sys.argv[1:]
+        host = "127.0.0.1"
+        if mode == "redirect":
+            server = HTTPServer((host, int(port)), RedirectHandler)
+        else:
+            server = make_server(host, int(port), db_path, resolve_token(token_file=token_file))
+        signal.signal(signal.SIGTERM, stop)
+        with server:
+            ready = Path(ready_file)
+            staging = ready.with_suffix(".tmp")
+            staging.write_text(str(server.server_port), encoding="utf-8")
+            staging.replace(ready)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+        """
 
     static func pythonInvocation(testsDir: URL, serverArguments: [String]) -> PythonInvocation {
         let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
@@ -111,28 +125,32 @@ final class RunningServer {
         return String(text.dropFirst("Python ".count))
     }
 
-    func waitUntilReady() async throws {
-        let request = URLRequest(url: url.appendingPathComponent("v1/health"), timeoutInterval: 1)
-        // 15 seconds: the first `uv run` on a cold checkout may build the venv.
-        for _ in 0..<750 {
-            if !process.isRunning, process.terminationStatus != 0 {
+    private static func waitForPort(of process: Process, in readyFile: URL) async throws -> Int {
+        // The first `uv run` on a cold checkout may build the venv.
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(15)
+        while clock.now < deadline {
+            try Task.checkCancellation()
+            if !process.isRunning {
                 throw NSError(domain: "test", code: Int(process.terminationStatus),
-                              userInfo: [NSLocalizedDescriptionKey: "server exited early"])
+                              userInfo: [NSLocalizedDescriptionKey: "server exited before binding"])
             }
-            if let (data, response) = try? await URLSession.shared.data(for: request),
-               let http = response as? HTTPURLResponse, http.statusCode == 200,
-               String(decoding: data, as: UTF8.self).contains("true") {
-                return
+            if let text = try? String(contentsOf: readyFile, encoding: .utf8), let port = Int(text) {
+                return port
             }
             try await Task.sleep(for: .milliseconds(20))
         }
-        throw NSError(domain: "test", code: 4, userInfo: [NSLocalizedDescriptionKey: "server not ready"])
+        throw NSError(domain: "test", code: 4, userInfo: [NSLocalizedDescriptionKey: "server did not bind within 15 seconds"])
     }
 
-    func stop() {
+    private static func stop(_ process: Process) {
         guard process.isRunning else { return }
         process.terminate()
         process.waitUntilExit()
+    }
+
+    func stop() {
+        Self.stop(process)
     }
 
     deinit {
@@ -140,12 +158,19 @@ final class RunningServer {
     }
 }
 
-final class RecordingState: @unchecked Sendable {
-    static let shared = RecordingState()
+/// Captures outgoing bytes before URLSession takes ownership of the body.
+final class RecordingTransport: @unchecked Sendable {
     private let lock = NSLock()
     private var bodies: [Data] = []
 
-    func record(_ body: Data) {
+    func client(store: HoursStore, server: URL, token: String) -> SyncClient {
+        SyncClient(store: store, server: server, token: token) { request, delegate in
+            if let body = request.httpBody { self.record(body) }
+            return try await URLSession.shared.data(for: request, delegate: delegate)
+        }
+    }
+
+    private func record(_ body: Data) {
         lock.lock(); bodies.append(body); lock.unlock()
     }
 
@@ -156,84 +181,4 @@ final class RecordingState: @unchecked Sendable {
     func clear() {
         lock.lock(); bodies.removeAll(); lock.unlock()
     }
-}
-
-private final class RecordingProtocolBox: @unchecked Sendable {
-    weak var value: RecordingURLProtocol?
-}
-
-/// Records request bodies, then forwards the request to the real local service.
-final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
-    private let loadQueue = DispatchQueue(label: "work-hours.recording-url-protocol")
-    private let stateLock = NSLock()
-    private var stopped = false
-    private var forwardTask: URLSessionDataTask?
-    /// Test seam invoked once the forwarded request has started.
-    var onForwardStarted: (@Sendable () -> Void)?
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let request = request
-        loadQueue.async { [self] in
-            let body = RequestBody.read(request)
-            guard !isStopped else { return }
-            RecordingState.shared.record(body)
-            var forward = request
-            forward.httpBody = body
-            let box = RecordingProtocolBox()
-            box.value = self
-            let task = URLSession.shared.dataTask(with: forward) { data, response, error in
-                guard let self = box.value else { return }
-                self.deliver(data: data, response: response, error: error)
-            }
-            stateLock.lock()
-            let shouldStart = !stopped
-            if shouldStart { forwardTask = task }
-            stateLock.unlock()
-            if shouldStart {
-                task.resume()
-                onForwardStarted?()
-            }
-        }
-    }
-
-    private func deliver(data: Data?, response: URLResponse?, error: Error?) {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        guard !stopped, let client else { return }
-        if let error {
-            client.urlProtocol(self, didFailWithError: error)
-            return
-        }
-        guard let response else {
-            client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if let data { client.urlProtocol(self, didLoad: data) }
-        client.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {
-        stateLock.lock()
-        stopped = true
-        let task = forwardTask
-        forwardTask = nil
-        stateLock.unlock()
-        task?.cancel()
-    }
-
-    private var isStopped: Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return stopped
-    }
-}
-
-func recordingSession() -> URLSession {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [RecordingURLProtocol.self]
-    return URLSession(configuration: configuration)
 }

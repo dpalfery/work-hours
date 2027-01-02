@@ -19,10 +19,10 @@ permissions:
   contents: read
 
 jobs:
-  swift:
-    name: Swift build, test, and package
+  swift-tests:
+    name: Swift build and tests
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -39,55 +39,44 @@ jobs:
       - name: Prepare the locked Python environment for sync tests
         run: uv sync --locked --python 3.15.3
 
-      # Keep the independent workloads on one macOS runner. Separate jobs
-      # spend longer waiting for runners than they save, while concurrent
-      # SwiftPM builds need separate scratch directories to avoid its lock.
-      - name: Test, release builds, and packaging
+      - name: Build Swift tests
+        run: swift build --build-tests --disable-xctest --force-resolved-versions
+
+      # Give execution a separate budget so a stalled test fails promptly even
+      # on a cold runner that spent several minutes compiling.
+      - name: Run Swift tests
+        timeout-minutes: 3
+        run: swift test --skip-build --disable-xctest --parallel --force-resolved-versions
+
+  swift-release:
+    name: Swift release build and packaging
+    runs-on: macos-26
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build both Swift release products
+        run: swift build -c release --force-resolved-versions
+
+      - name: Check packaging script syntax
         shell: bash
         run: |
-          set -euo pipefail
-          logs="$RUNNER_TEMP/swift-ci"
-          mkdir -p "$logs"
+          for script in packaging/*.sh; do
+            /bin/zsh -n "$script"
+          done
 
-          # Each pipeline is a background subshell so waiting on its PID returns
-          # the workload status under pipefail instead of tee's status.
-          (
-            set -euo pipefail
-            swift test --force-resolved-versions 2>&1 | tee "$logs/test.log"
-          ) &
-          test_pid=$!
+      - name: Test release packaging
+        timeout-minutes: 3
+        run: /bin/zsh packaging/test-release.sh
 
-          (
-            set -euo pipefail
-            (
-              set -euo pipefail
-              swift build -c release --scratch-path .build-release \
-                --force-resolved-versions --product WorkHoursApp
-              swift build -c release --scratch-path .build-release \
-                --force-resolved-versions --product hoursctl
-            ) 2>&1 | tee "$logs/release.log"
-          ) &
-          release_pid=$!
-
-          (
-            set -euo pipefail
-            (
-              set -euo pipefail
-              /bin/zsh packaging/test-release.sh
-              /bin/zsh packaging/test-install-release.sh
-              for script in packaging/*.sh; do
-                zsh -n "$script"
-              done
-            ) 2>&1 | tee "$logs/packaging.log"
-          ) &
-          packaging_pid=$!
-
-          status=0
-          wait "$test_pid" || status=1
-          wait "$release_pid" || status=1
-          wait "$packaging_pid" || status=1
-
-          exit "$status"
+      - name: Test release installation
+        timeout-minutes: 3
+        run: /bin/zsh packaging/test-install-release.sh
 
   server:
     name: Server tests
@@ -312,7 +301,8 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     needs:
-      - swift
+      - swift-tests
+      - swift-release
       - server
       - secrets
       - semgrep
@@ -329,7 +319,8 @@ jobs:
             echo ""
             echo "| Job | Status |"
             echo "|-----|--------|"
-            echo "| Swift build, test, and package | ${{ needs.swift.result }} |"
+            echo "| Swift build and tests | ${{ needs.swift-tests.result }} |"
+            echo "| Swift release build and packaging | ${{ needs.swift-release.result }} |"
             echo "| Server tests | ${{ needs.server.result }} |"
             echo "| Secret scan (gitleaks) | ${{ needs.secrets.result }} |"
             echo "| Code scan (Semgrep) | ${{ needs.semgrep.result }} |"
@@ -341,7 +332,8 @@ jobs:
 
           FAILED=false
           for result in \
-            "${{ needs.swift.result }}" \
+            "${{ needs.swift-tests.result }}" \
+            "${{ needs.swift-release.result }}" \
             "${{ needs.server.result }}" \
             "${{ needs.secrets.result }}" \
             "${{ needs.semgrep.result }}" \
