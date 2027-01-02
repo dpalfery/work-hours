@@ -9,15 +9,17 @@ final class RunningServer {
     }
 
     private let process: Process
-    let port: Int
+    private let port: Int
     let dbPath: String
+    private let replacementFile: URL
 
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-    init(token: String, tempDir: URL, name: String, port: Int = 0, redirectPull: Bool = false) async throws {
+    init(token: String, tempDir: URL, name: String, redirectPull: Bool = false) async throws {
         let dbPath = tempDir.appendingPathComponent("\(name).db").path
         let tokenFile = tempDir.appendingPathComponent("\(name).token")
         let readyFile = tempDir.appendingPathComponent("\(name).port")
+        let replacementFile = tempDir.appendingPathComponent("\(name).replacement")
         try Data(token.utf8).write(to: tokenFile)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenFile.path)
 
@@ -27,7 +29,7 @@ final class RunningServer {
         // Prefer the synced Python when it matches the pin, without paying uv's launch cost on every test.
         process.currentDirectoryURL = testsDir
         let arguments = ["-c", Self.serverScript, dbPath, tokenFile.path, readyFile.path,
-                         String(port), redirectPull ? "redirect" : "sync"]
+                         replacementFile.path, redirectPull ? "redirect" : "sync"]
         let python = Self.pythonInvocation(testsDir: testsDir, serverArguments: arguments)
         process.executableURL = python.executableURL
         process.arguments = python.arguments
@@ -42,6 +44,12 @@ final class RunningServer {
         }
         self.process = process
         self.dbPath = dbPath
+        self.replacementFile = replacementFile
+    }
+
+    /// Request a fresh store before the next connection at the same address.
+    func replaceDatabase(at path: URL) throws {
+        try path.path.write(to: replacementFile, atomically: true, encoding: .utf8)
     }
 
     // Let the OS bind a unique port before publishing it. Checking for an
@@ -52,7 +60,7 @@ final class RunningServer {
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from pathlib import Path
 
-        from server.hours_server import make_server, resolve_token
+        from server.hours_server import Store, make_server, resolve_token
 
         class RedirectHandler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -68,12 +76,23 @@ final class RunningServer {
         def stop(signum, frame):
             raise KeyboardInterrupt
 
-        db_path, token_file, ready_file, port, mode = sys.argv[1:]
+        def check_for_replacement(request, client_address):
+            # The test publishes this file between syncs, when no client is using the store.
+            if replacement.exists():
+                fresh_store = Store(replacement.read_text(encoding="utf-8"))
+                server.store.close()
+                server.store = fresh_store
+                replacement.unlink()
+            return True
+
+        db_path, token_file, ready_file, replacement_file, mode = sys.argv[1:]
         host = "127.0.0.1"
         if mode == "redirect":
-            server = HTTPServer((host, int(port)), RedirectHandler)
+            server = HTTPServer((host, 0), RedirectHandler)
         else:
-            server = make_server(host, int(port), db_path, resolve_token(token_file=token_file))
+            server = make_server(host, 0, db_path, resolve_token(token_file=token_file))
+            replacement = Path(replacement_file)
+            server.verify_request = check_for_replacement
         signal.signal(signal.SIGTERM, stop)
         with server:
             ready = Path(ready_file)
@@ -133,14 +152,15 @@ final class RunningServer {
             try Task.checkCancellation()
             if !process.isRunning {
                 throw NSError(domain: "test", code: Int(process.terminationStatus),
-                              userInfo: [NSLocalizedDescriptionKey: "server exited before binding"])
+                              userInfo: [NSLocalizedDescriptionKey: "\(readyFile.lastPathComponent) server exited before binding"])
             }
             if let text = try? String(contentsOf: readyFile, encoding: .utf8), let port = Int(text) {
                 return port
             }
             try await Task.sleep(for: .milliseconds(20))
         }
-        throw NSError(domain: "test", code: 4, userInfo: [NSLocalizedDescriptionKey: "server did not bind within 15 seconds"])
+        throw NSError(domain: "test", code: 4,
+                      userInfo: [NSLocalizedDescriptionKey: "\(readyFile.lastPathComponent) server did not bind within 15 seconds"])
     }
 
     private static func stop(_ process: Process) {

@@ -669,21 +669,15 @@ final class SyncClientTests {
         await expectError(wrong, .unauthorized)
 
         // Replace the service database: the store ID changes and the client starts over.
-        server.stop()
         recording.clear()
-        let newServer = try await RunningServer(token: token, tempDir: root, name: "hours-replaced",
-                                                port: server.port)
-        defer { newServer.stop() }
-
-        let newClientA = recording.client(store: storeA, server: newServer.url, token: token)
-        let newClientB = recording.client(store: storeB, server: newServer.url, token: token)
-        let replacedA = try await newClientA.sync()
+        try server.replaceDatabase(at: root.appendingPathComponent("hours-replaced.db"))
+        let replacedA = try await clientA.sync()
         #expect(replacedA.pushed > 0)
         let replacedStateA = try await storeA.syncState()
         #expect(replacedStateA.store != nil)
         #expect(replacedStateA.store != stateA.store)
 
-        let replacedB = try await newClientB.sync()
+        let replacedB = try await clientB.sync()
         #expect(replacedB.pulled > 0)
         let check3 = Set(try await storeB.evidence(in: interval).map(\.id))
         #expect(check3 == ["real-e1", "real-e2"])
