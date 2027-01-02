@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import HoursCore
 import HoursStore
@@ -810,6 +811,31 @@ final class SyncClientTests {
                                                      serverArguments: serverArguments)
         #expect(current.executableURL == venvPython)
         #expect(current.arguments == serverArguments)
+    }
+
+    @Test func testTimedOutPythonProbeFallsBackAndReapsProcess() throws {
+        let python = root.appendingPathComponent(".venv/bin/python")
+        try FileManager.default.createDirectory(at: python.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try "3.15.3\n".write(to: root.appendingPathComponent(".python-version"),
+                             atomically: true, encoding: .utf8)
+        try """
+            #!/bin/sh
+            trap '' TERM
+            printf '%s\\n' "$$" > "$0.pid"
+            exec /bin/sleep 10
+            """.write(to: python, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+
+        let invocation = RunningServer.pythonInvocation(testsDir: root, serverArguments: ["-V"],
+                                                        probeTimeout: .milliseconds(500))
+        #expect(invocation.executableURL.path == "/usr/bin/env")
+        #expect(invocation.arguments == ["uv", "run", "python", "-V"])
+        let pidText = try String(contentsOf: python.appendingPathExtension("pid"), encoding: .utf8)
+        let pid = try #require(pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let signalResult = kill(pid, 0)
+        let signalError = errno
+        #expect(signalResult == -1 && signalError == ESRCH)
     }
 }
 

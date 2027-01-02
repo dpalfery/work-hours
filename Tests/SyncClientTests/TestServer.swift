@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import HoursStore
 @testable import SyncClient
@@ -139,11 +140,12 @@ final class RunningServer {
                 pass
         """
 
-    static func pythonInvocation(testsDir: URL, serverArguments: [String]) -> PythonInvocation {
+    static func pythonInvocation(testsDir: URL, serverArguments: [String],
+                                 probeTimeout: DispatchTimeInterval = .seconds(5)) -> PythonInvocation {
         let venvPython = testsDir.appendingPathComponent(".venv/bin/python")
         if FileManager.default.isExecutableFile(atPath: venvPython.path),
            let pinnedVersion = pinnedPythonVersion(in: testsDir),
-           pythonVersion(at: venvPython) == pinnedVersion {
+           pythonVersion(at: venvPython, timeout: probeTimeout) == pinnedVersion {
             return PythonInvocation(executableURL: venvPython, arguments: serverArguments)
         }
         return PythonInvocation(executableURL: URL(fileURLWithPath: "/usr/bin/env"),
@@ -157,7 +159,7 @@ final class RunningServer {
         return version.isEmpty ? nil : version
     }
 
-    private static func pythonVersion(at executable: URL) -> String? {
+    private static func pythonVersion(at executable: URL, timeout: DispatchTimeInterval) -> String? {
         let process = Process()
         let exited = observeExit(of: process)
         let output = Pipe()
@@ -170,7 +172,7 @@ final class RunningServer {
         } catch {
             return nil
         }
-        guard exited.wait(timeout: .now() + .seconds(5)) == .success else {
+        guard exited.wait(timeout: .now() + timeout) == .success else {
             stop(process, exited: exited)
             return nil
         }
@@ -209,16 +211,19 @@ final class RunningServer {
         return exited
     }
 
-    private static func stop(_ process: Process, exited: DispatchSemaphore) {
-        guard process.isRunning else { return }
+    @discardableResult
+    private static func stop(_ process: Process, exited: DispatchSemaphore) -> Bool {
+        guard process.isRunning else { return true }
         process.terminate()
-        if exited.wait(timeout: .now() + .seconds(2)) == .timedOut, process.isRunning {
-            Issue.record("Sync test subprocess \(process.processIdentifier) did not exit after SIGTERM")
-        }
+        guard exited.wait(timeout: .now() + .seconds(2)) == .timedOut, process.isRunning else { return true }
+        kill(process.processIdentifier, SIGKILL)
+        return exited.wait(timeout: .now() + .seconds(2)) == .success || !process.isRunning
     }
 
     func stop() {
-        Self.stop(process, exited: exited)
+        if !Self.stop(process, exited: exited) {
+            Issue.record("Sync test subprocess \(process.processIdentifier) did not exit after SIGKILL")
+        }
     }
 
     deinit {
